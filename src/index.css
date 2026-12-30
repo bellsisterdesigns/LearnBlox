@@ -487,6 +487,21 @@ h3 {
   color: #1a1020;
 }
 
+.weekly-drop-banner {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #4a148c, #ff8f00);
+  color: #fff8e1;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.owned-vault-title {
+  margin: 16px 0 8px;
+  font-size: 18px;
+}
+
 .vault-preview {
   background: linear-gradient(135deg, #2a1840, #3e2a12);
   border-color: #ffd54f;

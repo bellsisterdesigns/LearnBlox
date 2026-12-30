@@ -78,6 +78,7 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
   const [misses, setMisses] = useState(0)
   const [perfect, setPerfect] = useState(false)
   const [over, setOver] = useState<string | null>(null)
+  const [chamber, setChamber] = useState(false)
   const drillRef = useRef<BattleDrill>(emptyDrill())
   const timer = useRef<number | null>(null)
 
@@ -183,7 +184,7 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
     const hyperReady = hyper + 1 >= 3
     const dmg = hyperReady ? 3 : fast ? 2 : 1
     ctx.playSfx(fast || hyperReady ? 'superPunch' : 'punch')
-    ctx.addCoins(fast ? 14 : 10)
+    ctx.addCoins((fast ? 14 : 10) * (chamber ? 2 : 1))
     ctx.recordStat('correct')
     ctx.reportQuest('punch')
     setLocked(true)
@@ -248,10 +249,10 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
         coins={ctx.coins}
         soundEnabled={ctx.soundEnabled}
         collectedCoins={ctx.secrets.rivals}
-        hudLeft={`${bot} · You ${playerShield} · Day ${ctx.mathDays}`}
+        hudLeft={`${chamber ? 'BOSS 2x · ' : ''}${bot} · You ${playerShield} · Day ${ctx.mathDays}`}
         actionLabel="FIRE"
         extraActions={[{ id: 'lock', label: 'LOCK-ON' }]}
-        combat={{ name: bot, hp: rivalShield, maxHp: 5 }}
+        combat={{ name: chamber ? 'Showdown Boss' : bot, hp: rivalShield, maxHp: 5, boss: chamber }}
         knockedOut={playerShield <= 0}
         onRespawn={() => {
           setPlayerShield(5)
@@ -284,16 +285,19 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
         onPortal={(id) => {
           setBeam(id === 'showdown' ? 'BOSS CHAMBER!' : 'BACK TO DUEL')
           if (id === 'showdown') {
+            setChamber(true)
             ctx.addCoins(12)
             beginMatch()
             engineRef.current?.spawnChallenger({ name: 'Showdown Boss', hp: 5, maxHp: 5, boss: true, wave: 5 })
           }
+          if (id === 'return') setChamber(false)
         }}
         onAction={(_target, extra) => {
           if (over || playerShield <= 0) return
           if (extra === 'lock') {
             engineRef.current?.playHit('laser')
-            setSolveOpen(true)
+            const nearLock = engineRef.current?.getNearbyTarget()
+            if (nearLock?.kind === 'rival' || nearLock?.id === 'rival') setSolveOpen(true)
             return
           }
           engineRef.current?.strike()

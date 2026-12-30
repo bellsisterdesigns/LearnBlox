@@ -221,6 +221,7 @@ function neonSign(root: THREE.Group, text: string, color: number, x: number, y: 
   sprite.position.set(x, y, z)
   root.add(sprite)
   root.add(box(width + 0.2, 0.12, 0.12, color, x, y - 0.85, z))
+  return sprite
 }
 
 function floorRing(root: THREE.Group, color: number, radius = 4.2) {
@@ -363,7 +364,13 @@ function chamberWall(
   z: number,
   trim: number,
 ) {
-  solid(root, colliders, w, h, d, 0x12141c, x, h / 2, z, 'studs')
+  const mesh = solid(root, colliders, w, h, d, 0x12141c, x, h / 2, z, 'studs')
+  const material = mesh.material as THREE.MeshStandardMaterial
+  material.transparent = false
+  material.opacity = 1
+  material.depthWrite = true
+  material.depthTest = true
+  mesh.userData.chamberWall = true
   neonEdge(root, w, h, d, trim, x, h / 2, z)
 }
 
@@ -386,14 +393,14 @@ function addBossChamber(
   chamberWall(root, colliders, 1.4, wallH, 40, -half, originZ, trim)
   chamberWall(root, colliders, 1.4, wallH, 40, half, originZ, trim)
   // Wide Backrooms corridors. Keep the entrance lane clear so the 3P camera is never born inside a wall.
-  chamberWall(root, colliders, 1.3, wallH, 11, -7.4, originZ + 1.5, trim)
-  chamberWall(root, colliders, 1.3, wallH, 11, 7.4, originZ + 4.5, trim)
-  chamberWall(root, colliders, 11, wallH, 1.3, -5.2, originZ + 9.2, trim)
-  chamberWall(root, colliders, 11, wallH, 1.3, 5.4, originZ - 3.4, trim)
-  chamberWall(root, colliders, 1.3, wallH, 8, -12.6, originZ + 7, trim)
-  chamberWall(root, colliders, 1.3, wallH, 8, 12.6, originZ - 2, trim)
-  chamberWall(root, colliders, 7.5, wallH, 1.3, 11.2, originZ + 11.4, trim)
-  chamberWall(root, colliders, 7.5, wallH, 1.3, -11.2, originZ - 8.6, trim)
+  chamberWall(root, colliders, 1.6, wallH, 11, -7.4, originZ + 1.5, trim)
+  chamberWall(root, colliders, 1.6, wallH, 11, 7.4, originZ + 4.5, trim)
+  chamberWall(root, colliders, 11, wallH, 1.6, -5.2, originZ + 9.2, trim)
+  chamberWall(root, colliders, 11, wallH, 1.6, 5.4, originZ - 3.4, trim)
+  chamberWall(root, colliders, 1.6, wallH, 8, -12.6, originZ + 7, trim)
+  chamberWall(root, colliders, 1.6, wallH, 8, 12.6, originZ - 2, trim)
+  chamberWall(root, colliders, 7.5, wallH, 1.6, 11.2, originZ + 11.4, trim)
+  chamberWall(root, colliders, 7.5, wallH, 1.6, -11.2, originZ - 8.6, trim)
   const returnZ = originZ - 14.2
   root.add(box(0.2, 4.4, 0.2, 0x76ff03, -2.2, 2.3, returnZ, 'neon'))
   root.add(box(0.2, 4.4, 0.2, 0x76ff03, 2.2, 2.3, returnZ, 'neon'))
@@ -402,21 +409,27 @@ function addBossChamber(
   neonSign(root, 'RETURN', 0x76ff03, 0, 5.3, returnZ, 4.6)
   root.add(box(2.4, 0.14, 2.4, 0x69f0ae, 0, 0.08, returnZ, 'neon'))
   glowHalo(root, 0x69f0ae, 0, 0.4, returnZ, 1.1)
-  neonSign(root, 'BOSS CHAMBER', trim, 0, 6.4, originZ + 16.4, 8)
+  const chamberSign = neonSign(root, 'BOSS CHAMBER', trim, 0, 5.6, originZ - 8.2, 7.2)
+  chamberSign.material.depthTest = true
+  chamberSign.userData.chamberSign = true
   return {
     minX: -17,
     maxX: 17,
     minZ: originZ - 17,
     maxZ: originZ + 17,
-    bossSpawn: { x: 10.5, z: originZ + 8.5, top: 0 },
+    bossSpawn: { x: 10.2, z: originZ + 6.2, top: 0 },
     waypoints: [
-      { x: 10.5, z: originZ + 8.5 },
-      { x: 10.5, z: originZ - 2 },
-      { x: 0, z: originZ - 4 },
-      { x: -10.5, z: originZ - 1 },
-      { x: -10.5, z: originZ + 9 },
-      { x: 0, z: originZ + 12 },
-      { x: 4, z: originZ + 2 },
+      { x: 0, z: originZ - 11 },
+      { x: 0, z: originZ - 6 },
+      { x: 0, z: originZ + 1 },
+      { x: 10.2, z: originZ + 1 },
+      { x: 10.2, z: originZ + 6.2 },
+      { x: 9.4, z: originZ + 14.2 },
+      { x: 0, z: originZ + 13 },
+      { x: -10.2, z: originZ + 13 },
+      { x: -10.2, z: originZ + 4 },
+      { x: -10.2, z: originZ - 4 },
+      { x: 4.2, z: originZ + 6 },
     ],
   }
 }

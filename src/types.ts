@@ -165,4 +165,5 @@ export interface ShopItem {
   color?: string
   vault?: boolean
   rarity?: ShopRarity
+  week?: 0 | 1 | 2 | 3
 }

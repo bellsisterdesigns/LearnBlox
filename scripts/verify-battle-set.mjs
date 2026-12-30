@@ -114,13 +114,14 @@ async function main() {
   await page.getByTestId('world-hub').click()
   await page.getByRole('navigation', { name: 'LearnBlox sections' }).getByRole('button', { name: 'Avatar & Pet' }).click()
   await page.getByTestId('shop-tab-vault').click()
-  await page.getByTestId('shop-item-mythic-galaxy-crown').waitFor()
-  await page.getByTestId('shop-item-obsidian-fire-dragon').waitFor()
-  await page.getByTestId('shop-item-golden-cyber-wolf').waitFor()
-  await page.getByTestId('shop-item-mythic-galaxy-crown').click()
+  const banner = await page.getByTestId('weekly-drop-banner').innerText()
+  if (!banner.includes('WEEKLY EXCLUSIVE DROP') || !banner.includes('Rotates in')) {
+    throw new Error(`Weekly drop banner missing: ${banner}`)
+  }
+  const vaultCard = page.locator('[data-testid^="shop-item-"]').first()
+  await vaultCard.waitFor()
+  await vaultCard.click()
   await page.getByTestId('shop-previewing').waitFor()
-  const vaultPrice = await page.getByTestId('shop-buy-golden-cyber-wolf').innerText()
-  if (!vaultPrice.includes('4000')) throw new Error(`Vault price missing: ${vaultPrice}`)
   await page.screenshot({ path: '/opt/cursor/artifacts/bloxshop_exclusive_vault.png' })
 
   if (consoleErrors.length) throw new Error(`Console errors:\n${consoleErrors.join('\n')}`)

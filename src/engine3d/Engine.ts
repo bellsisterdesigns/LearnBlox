@@ -49,6 +49,7 @@ interface Bolt {
 const JUMP_SPEED = 12
 const STEP = 0.55
 const RADIUS = 0.38
+const BOSS_RADIUS = 1.12
 const HEIGHT = 2.2
 const TURN_SPEED = 14
 const FACE_ARENA = Math.PI
@@ -240,12 +241,82 @@ export function createEngine(options: EngineOptions): EngineApi {
     return false
   }
 
-  function fighterBlocked(x: number, z: number) {
+  function fighterBlocked(x: number, z: number, radius = BOSS_RADIUS) {
     for (const c of world.colliders) {
       if (c.maxY < 1.2) continue
-      if (overlaps(c, x, z, 0.7)) return true
+      if (overlaps(c, x, z, radius)) return true
     }
     return false
+  }
+
+  function chamberWalls() {
+    const chamber = world.chamber
+    if (!chamber) return []
+    return world.colliders.filter(
+      (c) => c.maxY > 4 && c.minX < chamber.maxX + 2 && c.maxX > chamber.minX - 2 && c.minZ < chamber.maxZ + 2 && c.maxZ > chamber.minZ - 2,
+    )
+  }
+
+  function segmentHitsWall(ax: number, az: number, bx: number, bz: number) {
+    const dx = bx - ax
+    const dz = bz - az
+    for (const c of chamberWalls()) {
+      let t0 = 0
+      let t1 = 1
+      const clip = (p: number, q: number) => {
+        if (Math.abs(p) < 1e-8) return q >= 0
+        const r = q / p
+        if (p < 0) {
+          if (r > t1) return false
+          if (r > t0) t0 = r
+        } else {
+          if (r < t0) return false
+          if (r < t1) t1 = r
+        }
+        return true
+      }
+      if (clip(-dx, ax - c.minX) && clip(dx, c.maxX - ax) && clip(-dz, az - c.minZ) && clip(dz, c.maxZ - az) && t0 < t1) {
+        return true
+      }
+    }
+    return false
+  }
+
+  function pushBossOut(group: THREE.Group) {
+    for (let n = 0; n < 4; n++) {
+      let moved = false
+      for (const c of chamberWalls()) {
+        if (!overlaps(c, group.position.x, group.position.z, BOSS_RADIUS)) continue
+        const left = group.position.x + BOSS_RADIUS - c.minX
+        const right = c.maxX - (group.position.x - BOSS_RADIUS)
+        const near = group.position.z + BOSS_RADIUS - c.minZ
+        const far = c.maxZ - (group.position.z - BOSS_RADIUS)
+        const minPen = Math.min(left, right, near, far)
+        if (minPen === left) group.position.x = c.minX - BOSS_RADIUS - 0.02
+        else if (minPen === right) group.position.x = c.maxX + BOSS_RADIUS + 0.02
+        else if (minPen === near) group.position.z = c.minZ - BOSS_RADIUS - 0.02
+        else group.position.z = c.maxZ + BOSS_RADIUS + 0.02
+        moved = true
+      }
+      if (!moved) break
+    }
+  }
+
+  function nextChamberStep(fromX: number, fromZ: number, goalX: number, goalZ: number) {
+    const chamber = world.chamber
+    if (!chamber) return { x: goalX, z: goalZ }
+    if (!segmentHitsWall(fromX, fromZ, goalX, goalZ)) return { x: goalX, z: goalZ }
+    let best = chamber.waypoints[0] ?? { x: goalX, z: goalZ }
+    let bestScore = Infinity
+    for (const point of chamber.waypoints) {
+      if (segmentHitsWall(fromX, fromZ, point.x, point.z)) continue
+      const score = Math.hypot(point.x - goalX, point.z - goalZ) + Math.hypot(point.x - fromX, point.z - fromZ) * 0.15
+      if (score < bestScore) {
+        best = point
+        bestScore = score
+      }
+    }
+    return best
   }
 
   function inChamber(x: number, z: number) {
@@ -456,18 +527,23 @@ export function createEngine(options: EngineOptions): EngineApi {
       swingLimbs(group, time, false)
       return
     }
-    if (!group.visible) return
+    if (group.userData.combatHidden) return
 
     const chamber = world.chamber
     const bossInChamber = Boolean(chamber && fighter.boss && inChamber(group.position.x, group.position.z))
     if (bossInChamber && chamber) {
-      const hunt = toPlayer < 7.5
-      const goal = hunt ? { x: player.position.x, z: player.position.z } : chamber.waypoints[wayIndex % chamber.waypoints.length]
+      const seesPlayer = !segmentHitsWall(group.position.x, group.position.z, player.position.x, player.position.z)
+      const hunt = toPlayer < 9 && seesPlayer
+      const patrol = chamber.waypoints[wayIndex % chamber.waypoints.length]
+      if (!hunt && Math.hypot(patrol.x - group.position.x, patrol.z - group.position.z) < 0.8) {
+        wayIndex = (wayIndex + 1) % chamber.waypoints.length
+      }
+      const rawGoal = hunt ? { x: player.position.x, z: player.position.z } : chamber.waypoints[wayIndex % chamber.waypoints.length]
+      const goal = nextChamberStep(group.position.x, group.position.z, rawGoal.x, rawGoal.z)
       const dx = goal.x - group.position.x
       const dz = goal.z - group.position.z
       const dist = Math.hypot(dx, dz)
-      if (!hunt && dist < 0.7) wayIndex = (wayIndex + 1) % chamber.waypoints.length
-      else if (dist > 0.2) {
+      if (dist > 0.2) {
         const speed = hunt ? 3.1 : 2.2
         const step = Math.min(dist, speed * dt)
         const nx = group.position.x + (dx / dist) * step
@@ -476,6 +552,7 @@ export function createEngine(options: EngineOptions): EngineApi {
         if (!fighterBlocked(group.position.x, nz)) group.position.z = nz
         group.lookAt(goal.x, group.position.y, goal.z)
       }
+      pushBossOut(group)
       swingLimbs(group, time, dist > 0.4)
       if (options.worldId === 'rivals') {
         rivalFireT -= dt
@@ -879,6 +956,7 @@ export function createEngine(options: EngineOptions): EngineApi {
         foe.position.addScaledVector(vel, rawDt)
         foe.userData.koVy = (foe.userData.koVy as number) - 18 * rawDt
         foe.position.y += (foe.userData.koVy as number) * rawDt
+        if (inChamber(foe.position.x, foe.position.z)) pushBossOut(foe)
         foe.rotation.x += rawDt * 4
       }
       finisherFlash.material.opacity = Math.max(0, finisherFlash.material.opacity - rawDt * 1.6)
@@ -1158,6 +1236,21 @@ export function createEngine(options: EngineOptions): EngineApi {
       const baseY = fighter.boss ? 3.6 : 2.15
       bar.position.y = projected.y > 0.62 ? baseY - (projected.y - 0.62) * 2.4 : baseY
     }
+    syncTarget()
+    const chamberBoss = Boolean(world.chamber && fighter?.boss && !fighter.group.userData.combatHidden && inChamber(player.position.x, player.position.z))
+    if (chamberBoss && fighter) {
+      const blockedView = segmentHitsWall(camera.position.x, camera.position.z, fighter.group.position.x, fighter.group.position.z)
+      fighter.group.visible = !blockedView
+      fighter.hpBar.visible = !blockedView
+      if (blockedView) {
+        bossSpot.intensity = 0
+        bossCone.material.opacity = 0
+        bossPool.material.opacity = 0
+      }
+    } else if (fighter && inChamber(player.position.x, player.position.z)) {
+      fighter.group.visible = true
+      fighter.hpBar.visible = true
+    }
 
     renderer.render(scene, camera)
 
@@ -1178,6 +1271,11 @@ export function createEngine(options: EngineOptions): EngineApi {
       inChamber: inChamber(player.position.x, player.position.z),
       bossX: fighter?.group.position.x ?? 0,
       bossZ: fighter?.group.position.z ?? 0,
+      bossHp: fighter?.hp ?? 0,
+      bossVisible: Boolean(fighter?.group.visible),
+      bossBarVisible: Boolean(fighter?.hpBar.visible),
+      bossBlocked: fighter ? fighterBlocked(fighter.group.position.x, fighter.group.position.z) : false,
+      bossLosBlocked: fighter ? segmentHitsWall(camera.position.x, camera.position.z, fighter.group.position.x, fighter.group.position.z) : false,
       cameraX: camera.position.x,
       cameraY: camera.position.y,
       maxJumpH: (JUMP_SPEED * JUMP_SPEED) / (2 * world.gravity),
@@ -1221,7 +1319,7 @@ export function createEngine(options: EngineOptions): EngineApi {
     fighter.name = hud.name
     fighter.hp = hud.hp
     fighter.maxHp = hud.maxHp
-    fighter.boss = Boolean(hud.boss)
+    fighter.boss = Boolean(hud.boss) || (fighter.boss && inChamber(player.position.x, player.position.z))
     updateHpBar(fighter.hpBar, hud.name, hud.hp, hud.maxHp, fighter.boss)
   }
 
@@ -1236,6 +1334,7 @@ export function createEngine(options: EngineOptions): EngineApi {
     const spot = inBossRoom && world.chamber ? world.chamber.bossSpawn : zones[Math.max(0, (hud.wave ?? 1) - 1) % zones.length]
     world.pedestal = spot
     group.position.set(spot.x, spot.top, spot.z)
+    if (inBossRoom) pushBossOut(group)
     const hpBar = createHpBar(hud.name, hud.hp, hud.maxHp, boss)
     group.add(hpBar)
     world.root.add(group)
@@ -1252,7 +1351,13 @@ export function createEngine(options: EngineOptions): EngineApi {
       hpBar,
     }
     group.visible = true
+    group.userData.combatHidden = false
     world.fighter = fighter
+    if (inBossRoom) {
+      world.objective = { x: group.position.x, z: group.position.z, label: 'Boss' }
+      const target = world.targets.find((item) => item.kind === 'enemy' || item.kind === 'rival' || item.kind === 'fighter')
+      if (target) target.radius = 4.2
+    }
     burst(boss ? 0xff1744 : 0x40c4ff, group.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 22)
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.45, 1.1, 10, 12),
@@ -1460,10 +1565,16 @@ export function createEngine(options: EngineOptions): EngineApi {
       for (const ring of world.rings) ring.visible = next?.id === 'rings'
       if (next) {
         world.objective = { x: next.x, z: next.z, label: next.label }
+      } else if (fighter) {
+        fighter.group.visible = true
+        fighter.group.userData.combatHidden = false
       }
     },
     hideFighter() {
-      if (fighter) fighter.group.visible = false
+      if (fighter) {
+        fighter.group.visible = false
+        fighter.group.userData.combatHidden = true
+      }
     },
     dropLoot() {
       if (loot) {
@@ -1482,6 +1593,9 @@ export function createEngine(options: EngineOptions): EngineApi {
       burst(0xffd54f, loot.position.clone().add(new THREE.Vector3(0, 1, 0)), 18)
     },
     getObjective() {
+      if (fighter && !fighter.group.userData.combatHidden && inChamber(player.position.x, player.position.z)) {
+        return { x: fighter.group.position.x, z: fighter.group.position.z, label: 'Boss' }
+      }
       if (mission?.id === 'rings') {
         const next = world.rings.find((ring) => ring.visible)
         if (next) return { x: next.position.x, z: next.position.z, label: mission.label }

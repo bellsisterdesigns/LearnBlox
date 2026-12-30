@@ -204,7 +204,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           setEnemyPose('ko')
           engineRef.current?.playFinisher('punch')
           ctx.playSfx('finisher')
-          const boss = wave % 5 === 0
+          const boss = champs || wave % 5 === 0
           if (boss) {
             award(champs ? 90 : 55)
             ctx.recordStat('bossesDefeated')
@@ -295,7 +295,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           collectedCoins={ctx.secrets.math}
           hudLeft={phase === 'mission' && mission ? mission.label : `${champs ? 'BOSS 2x · ' : ''}Wave ${wave} · ♥ ${hearts} · Day ${ctx.mathDays}`}
           actionLabel="PUNCH"
-          combat={{ name: enemy.name, hp: enemyHp, maxHp: enemy.maxHp, boss: wave % 5 === 0, wave }}
+          combat={{ name: champs ? 'Backrooms Boss' : enemy.name, hp: enemyHp, maxHp: enemy.maxHp, boss: champs || wave % 5 === 0, wave }}
           mission={mission}
           missionLocked={phase === 'mission'}
           onMission={() => {
@@ -363,6 +363,10 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           onPortal={(id) => {
             if (id === 'champs') {
               setChamps(true)
+              setMission(null)
+              setPhase('play')
+              setSolveOpen(false)
+              engineRef.current?.setMission(null)
               setPowerBanner('BOSS CHAMBER! 2x BloxCoins')
               later(() => setPowerBanner(null), 1400)
               const boss = enemyForWave(Math.max(5, wave))

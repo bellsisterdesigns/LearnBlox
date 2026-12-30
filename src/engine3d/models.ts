@@ -90,7 +90,7 @@ function mappedBox(w: number, h: number, d: number, map: THREE.Texture, x: numbe
 }
 
 function coversHair(hat: string) {
-  return hat === 'knight-helm' || hat === 'dino-hood' || hat === 'astro-helmet' || hat === 'shadow-dominus-hood'
+  return hat === 'knight-helm' || hat === 'dino-hood' || hat === 'astro-helmet' || hat === 'shadow-dominus-hood' || hat === 'neon-visor-helm' || hat === 'frost-knight-helm'
 }
 
 function wearsHat(hat: string) {
@@ -254,6 +254,24 @@ function addHat(group: THREE.Group, hat: string) {
     group.add(box(0.12, 0.26, 0.12, 0xea80fc, -0.3, 2.92, 0.06))
     group.add(box(0.12, 0.26, 0.12, 0xfff176, 0.3, 2.92, 0.06))
     group.add(box(0.66, 0.1, 0.66, 0x7c4dff, 0, 2.52, 0))
+  } else if (hat === 'neon-visor-helm') {
+    group.add(box(0.8, 0.42, 0.8, 0x102040, 0, 2.2, 0))
+    const visor = box(0.62, 0.12, 0.08, 0x00e5ff, 0, 2.12, 0.4)
+    visor.material = mat(0x00e5ff, { emissive: 0x00e5ff, emissiveIntensity: 1.3 })
+    group.add(visor)
+    group.add(box(0.1, 0.28, 0.1, 0xff4fd8, -0.28, 2.48, 0))
+    group.add(box(0.1, 0.28, 0.1, 0xff4fd8, 0.28, 2.48, 0))
+  } else if (hat === 'infernal-horn-crown') {
+    group.add(box(0.7, 0.12, 0.7, 0x3e2723, 0, 2.5, 0))
+    group.add(box(0.12, 0.42, 0.12, 0xff6f00, -0.26, 2.74, 0))
+    group.add(box(0.12, 0.42, 0.12, 0xff6f00, 0.26, 2.74, 0))
+    const ember = box(0.12, 0.12, 0.12, 0xff1744, 0, 2.66, 0.28)
+    ember.material = mat(0xff1744, { emissive: 0xff6f00, emissiveIntensity: 1.2 })
+    group.add(ember)
+  } else if (hat === 'frost-knight-helm') {
+    group.add(box(0.8, 0.48, 0.8, 0xb3e5fc, 0, 2.2, 0))
+    group.add(box(0.62, 0.1, 0.08, 0x0277bd, 0, 2.08, 0.4))
+    group.add(box(0.12, 0.34, 0.12, 0xe1f5fe, 0, 2.56, 0))
   } else {
     group.add(box(0.72, 0.2, 0.7, 0xe53935, 0, 2.5, -0.02))
     group.add(box(0.56, 0.06, 0.38, 0xc62828, 0, 2.4, 0.46))
@@ -313,6 +331,25 @@ function addOutfitShape(group: THREE.Group, outfit: string) {
     sash.material = mat(0xff4fd8, { emissive: 0xff4fd8, emissiveIntensity: 0.9 })
     group.add(sash)
     group.add(box(0.78, 0.9, 0.08, 0x102040, 0, 1.15, -0.28))
+  } else if (outfit === 'pulse-samurai-armor') {
+    group.add(box(0.88, 0.16, 0.5, 0x7c4dff, 0, 1.58, 0))
+    group.add(box(0.16, 0.72, 0.1, 0x00e5ff, -0.34, 1.2, 0.22))
+    group.add(box(0.16, 0.72, 0.1, 0xff4fd8, 0.34, 1.2, 0.22))
+    const sash = box(0.12, 0.88, 0.08, 0xea80fc, 0, 1.16, 0.24)
+    sash.material = mat(0xea80fc, { emissive: 0xea80fc, emissiveIntensity: 1 })
+    group.add(sash)
+  } else if (outfit === 'ember-champion-plate') {
+    group.add(box(0.86, 0.22, 0.5, 0xffc107, 0, 1.58, 0))
+    group.add(box(0.34, 0.18, 0.34, 0xff6f00, -0.5, 1.58, 0))
+    group.add(box(0.34, 0.18, 0.34, 0xff6f00, 0.5, 1.58, 0))
+    const core = box(0.22, 0.22, 0.08, 0xff1744, 0, 1.28, 0.24)
+    core.material = mat(0xff1744, { emissive: 0xff6f00, emissiveIntensity: 1.1 })
+    group.add(core)
+  } else if (outfit === 'frost-knight-armor') {
+    group.add(box(0.86, 0.2, 0.5, 0xe1f5fe, 0, 1.58, 0))
+    group.add(box(0.3, 0.16, 0.3, 0x81d4fa, -0.48, 1.58, 0))
+    group.add(box(0.3, 0.16, 0.3, 0x81d4fa, 0.48, 1.58, 0))
+    group.add(box(0.72, 0.92, 0.08, 0x4fc3f7, 0, 1.12, -0.28))
   } else {
     group.add(box(0.5, 0.18, 0.2, 0x1565c0, 0, 1.62, -0.08))
   }
@@ -344,6 +381,26 @@ function addAura(group: THREE.Group, effect: string) {
       trail.add(spark)
     }
     group.add(trail)
+  } else if (effect === 'cyan-pulse-aura' || effect === 'magma-nova-aura' || effect === 'frost-aurora') {
+    const color = effect === 'cyan-pulse-aura' ? 0x00e5ff : effect === 'magma-nova-aura' ? 0xff6f00 : 0x80d8ff
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.74, 0.05, 8, 24),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }),
+    )
+    ring.rotation.x = Math.PI / 2
+    ring.position.y = 0.12
+    ring.userData.auraSpin = true
+    group.add(ring)
+  } else if (effect === 'magenta-blade-trail' || effect === 'gold-ember-trail' || effect === 'phoenix-trail') {
+    const color = effect === 'magenta-blade-trail' ? 0xff4fd8 : effect === 'gold-ember-trail' ? 0xffc107 : 0xff8a65
+    const trail = new THREE.Group()
+    trail.userData.lightningTrail = true
+    for (let i = 0; i < 5; i++) {
+      const spark = box(0.08, 0.08, 0.28, color, (i - 2) * 0.08, 0.4 + i * 0.12, -0.45 - i * 0.16)
+      spark.material = mat(color, { emissive: color, emissiveIntensity: 1.2 })
+      trail.add(spark)
+    }
+    group.add(trail)
   }
 }
 
@@ -371,6 +428,9 @@ function petLegs(group: THREE.Group, fur: number, scale: number, paw = 0xfffde7)
 export function createPet(stage: number, cosmetic = 'companion'): THREE.Group {
   if (cosmetic === 'obsidian-fire-dragon') return createMythicPet('dragon')
   if (cosmetic === 'golden-cyber-wolf') return createMythicPet('wolf')
+  if (cosmetic === 'neon-kitsune') return createMythicPet('kitsune')
+  if (cosmetic === 'infernal-drake') return createMythicPet('drake')
+  if (cosmetic === 'cosmic-phoenix') return createMythicPet('phoenix')
   const group = new THREE.Group()
   if (stage <= 1) {
     const egg = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), mat(0xffd54f, { roughness: 0.45 }))
@@ -474,10 +534,44 @@ export function createPet(stage: number, cosmetic = 'companion'): THREE.Group {
   return group
 }
 
-function createMythicPet(kind: 'dragon' | 'wolf'): THREE.Group {
+function createMythicPet(kind: 'dragon' | 'wolf' | 'kitsune' | 'drake' | 'phoenix'): THREE.Group {
   const group = new THREE.Group()
-  if (kind === 'dragon') {
-    const hide = 0x1a1020
+  if (kind === 'kitsune') {
+    const fur = 0x00bcd4
+    group.add(box(0.4, 0.32, 0.88, fur, 0, 0.4, -0.04))
+    group.add(box(0.34, 0.3, 0.34, fur, 0, 0.62, 0.4))
+    group.add(box(0.16, 0.12, 0.26, 0xe0f7fa, 0, 0.52, 0.66))
+    const earL = box(0.1, 0.32, 0.08, fur, -0.16, 0.88, 0.36)
+    const earR = box(0.1, 0.32, 0.08, fur, 0.16, 0.88, 0.36)
+    group.add(earL, earR)
+    petEyes(group, 0.1, 0.66, 0.56, 0.9)
+    petLegs(group, fur, 0.92, 0xe0f7fa)
+    const tail = new THREE.Group()
+    tail.add(box(0.12, 0.12, 0.42, fur, -0.08, 0.1, -0.16))
+    tail.add(box(0.12, 0.12, 0.42, 0xff4fd8, 0.1, 0.16, -0.18))
+    tail.position.set(0, 0.4, -0.46)
+    group.add(tail)
+    group.userData.tail = tail
+  } else if (kind === 'phoenix') {
+    group.add(box(0.36, 0.32, 0.7, 0xff8a65, 0, 0.5, 0))
+    group.add(box(0.28, 0.26, 0.28, 0xffe082, 0, 0.72, 0.32))
+    const wingL = box(0.08, 0.5, 0.86, 0xff7043, -0.4, 0.7, -0.02)
+    const wingR = box(0.08, 0.5, 0.86, 0xff7043, 0.4, 0.7, -0.02)
+    wingL.material = mat(0xff7043, { emissive: 0xffab40, emissiveIntensity: 0.8 })
+    wingR.material = mat(0xff7043, { emissive: 0xffab40, emissiveIntensity: 0.8 })
+    wingL.rotation.z = 0.55
+    wingR.rotation.z = -0.55
+    group.add(wingL, wingR)
+    group.userData.wings = { left: wingL, right: wingR }
+    petEyes(group, 0.08, 0.76, 0.46, 0.8)
+    const tail = new THREE.Group()
+    tail.add(box(0.1, 0.1, 0.46, 0xffab40, 0, 0.04, -0.2))
+    tail.position.set(0, 0.42, -0.4)
+    group.add(tail)
+    group.userData.tail = tail
+    group.userData.hover = true
+  } else if (kind === 'drake' || kind === 'dragon') {
+    const hide = kind === 'drake' ? 0xb71c1c : 0x1a1020
     group.add(box(0.52, 0.4, 0.96, hide, 0, 0.48, -0.02))
     group.add(box(0.38, 0.14, 0.52, 0xff6f00, 0, 0.32, 0.04))
     group.add(box(0.44, 0.38, 0.42, hide, 0, 0.74, 0.44))
@@ -747,7 +841,7 @@ export function createHpBar(name: string, hp: number, maxHp: number, boss: boole
     ctx.fillRect(24, 50, 208 * pct, 22)
   }
   const texture = new THREE.CanvasTexture(canvas)
-  const material = new THREE.SpriteMaterial({ map: texture, depthTest: false })
+  const material = new THREE.SpriteMaterial({ map: texture, depthTest: true, depthWrite: false, transparent: true })
   const sprite = new THREE.Sprite(material)
   sprite.scale.set(boss ? 2.6 : 1.8, boss ? 0.95 : 0.68, 1)
   sprite.position.y = boss ? 3.6 : 2.15

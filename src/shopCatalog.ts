@@ -1,4 +1,4 @@
-import type { ShopItem } from './types'
+import type { ShopItem, UnlockedGear } from './types'
 
 export const OUTFIT_COLORS: Record<string, string> = {
   'classic-blue': '#1e88e5',
@@ -9,6 +9,9 @@ export const OUTFIT_COLORS: Record<string, string> = {
   'slime-lime': '#7cb342',
   'golden-champion-armor': '#ffc107',
   'neon-cyber-samurai': '#00e5ff',
+  'pulse-samurai-armor': '#7c4dff',
+  'ember-champion-plate': '#ff6f00',
+  'frost-knight-armor': '#81d4fa',
 }
 
 export const SHOP_ITEMS: ShopItem[] = [
@@ -47,6 +50,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     blurb: 'A sculpted dark hood with a mythic stare.',
     vault: true,
     rarity: 'legendary',
+    week: 0,
   },
   {
     id: 'mythic-galaxy-crown',
@@ -56,6 +60,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     blurb: 'A floating crystal halo for arena legends.',
     vault: true,
     rarity: 'mythic',
+    week: 0,
   },
   {
     id: 'golden-champion-armor',
@@ -66,6 +71,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     color: '#ffc107',
     vault: true,
     rarity: 'legendary',
+    week: 0,
   },
   {
     id: 'neon-cyber-samurai',
@@ -76,6 +82,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     color: '#00e5ff',
     vault: true,
     rarity: 'mythic',
+    week: 0,
   },
   {
     id: 'obsidian-fire-dragon',
@@ -85,6 +92,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     blurb: 'A black dragon with ember wings and glowing eyes.',
     vault: true,
     rarity: 'mythic',
+    week: 0,
   },
   {
     id: 'golden-cyber-wolf',
@@ -94,6 +102,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     blurb: 'A gold wolf with neon seams and a visor glare.',
     vault: true,
     rarity: 'mythic',
+    week: 0,
   },
   {
     id: 'supernova-aura',
@@ -103,6 +112,7 @@ export const SHOP_ITEMS: ShopItem[] = [
     blurb: 'A pulsing star-burst around your brawler.',
     vault: true,
     rarity: 'legendary',
+    week: 0,
   },
   {
     id: 'golden-lightning-trail',
@@ -112,11 +122,53 @@ export const SHOP_ITEMS: ShopItem[] = [
     blurb: 'Gold sparks crackle behind every sprint.',
     vault: true,
     rarity: 'mythic',
+    week: 0,
   },
+  { id: 'neon-visor-helm', name: 'Neon Visor Helm', category: 'hats', price: 1400, blurb: 'A cyan visor helm with magenta edge lights.', vault: true, rarity: 'legendary', week: 1 },
+  { id: 'pulse-samurai-armor', name: 'Pulse Samurai Armor', category: 'outfits', price: 2200, blurb: 'Violet plate with a pulsing neon sash.', color: '#7c4dff', vault: true, rarity: 'mythic', week: 1 },
+  { id: 'neon-kitsune', name: 'Neon Kitsune', category: 'pets', price: 2800, blurb: 'A cyan fox with twin glowing tails.', vault: true, rarity: 'mythic', week: 1 },
+  { id: 'cyan-pulse-aura', name: 'Cyan Pulse Aura', category: 'effects', price: 900, blurb: 'A cool neon ring that pulses underfoot.', vault: true, rarity: 'legendary', week: 1 },
+  { id: 'magenta-blade-trail', name: 'Magenta Blade Trail', category: 'effects', price: 1500, blurb: 'Hot pink streaks follow every dash.', vault: true, rarity: 'mythic', week: 1 },
+  { id: 'infernal-horn-crown', name: 'Infernal Horn Crown', category: 'hats', price: 1900, blurb: 'Black horns lit with ember cracks.', vault: true, rarity: 'legendary', week: 2 },
+  { id: 'ember-champion-plate', name: 'Ember Champion Plate', category: 'outfits', price: 2400, blurb: 'Gold armor with a burning chest core.', color: '#ff6f00', vault: true, rarity: 'mythic', week: 2 },
+  { id: 'infernal-drake', name: 'Infernal Drake', category: 'pets', price: 3200, blurb: 'A red drake with coal wings and gold eyes.', vault: true, rarity: 'mythic', week: 2 },
+  { id: 'magma-nova-aura', name: 'Magma Nova Aura', category: 'effects', price: 1100, blurb: 'A lava ring that flares on every punch.', vault: true, rarity: 'legendary', week: 2 },
+  { id: 'gold-ember-trail', name: 'Gold Ember Trail', category: 'effects', price: 1700, blurb: 'Sparks of gold and ember trail behind you.', vault: true, rarity: 'mythic', week: 2 },
+  { id: 'frost-knight-helm', name: 'Frost Knight Helm', category: 'hats', price: 1500, blurb: 'Ice-blue helm with a crystal crest.', vault: true, rarity: 'legendary', week: 3 },
+  { id: 'frost-knight-armor', name: 'Frost Knight Armor', category: 'outfits', price: 2100, blurb: 'Pale plate with a frozen cape.', color: '#81d4fa', vault: true, rarity: 'mythic', week: 3 },
+  { id: 'cosmic-phoenix', name: 'Cosmic Phoenix', category: 'pets', price: 4500, blurb: 'A starfire bird with wide glowing wings.', vault: true, rarity: 'mythic', week: 3 },
+  { id: 'frost-aurora', name: 'Frost Aurora', category: 'effects', price: 1000, blurb: 'A cold aurora ribbon circles your feet.', vault: true, rarity: 'legendary', week: 3 },
+  { id: 'phoenix-trail', name: 'Phoenix Trail', category: 'effects', price: 1800, blurb: 'Warm comet sparks follow every sprint.', vault: true, rarity: 'mythic', week: 3 },
 ]
 
-export function vaultItems(): ShopItem[] {
-  return SHOP_ITEMS.filter((item) => item.vault)
+export const WEEKLY_DROP_NAMES = ['Shadow Vault', 'Neon Samurai', 'Infernal Champ', 'Frost Phoenix'] as const
+
+export function startOfWeek(date = new Date()) {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const day = start.getDay()
+  start.setDate(start.getDate() - (day === 0 ? 6 : day - 1))
+  return start
+}
+
+export function weeklyDropIndex(date = new Date()): 0 | 1 | 2 | 3 {
+  const epoch = new Date(2024, 0, 1)
+  const weeks = Math.round((startOfWeek(date).getTime() - epoch.getTime()) / 604800000)
+  return (((weeks % 4) + 4) % 4) as 0 | 1 | 2 | 3
+}
+
+export function weeklyDropCountdown(date = new Date()) {
+  const next = startOfWeek(date)
+  next.setDate(next.getDate() + 7)
+  const hoursLeft = Math.max(0, Math.floor((next.getTime() - date.getTime()) / 3600000))
+  return { days: Math.floor(hoursLeft / 24), hours: hoursLeft % 24 }
+}
+
+export function vaultItems(week = weeklyDropIndex()): ShopItem[] {
+  return SHOP_ITEMS.filter((item) => item.vault && item.week === week)
+}
+
+export function ownedVaultItems(unlocked: UnlockedGear): ShopItem[] {
+  return SHOP_ITEMS.filter((item) => item.vault && unlocked[item.category]?.includes(item.id))
 }
 
 export function starterItems(category: ShopItem['category']): ShopItem[] {

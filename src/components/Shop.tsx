@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { renderShopThumb, shopThumbKey } from '../engine3d/shopPreview'
 import { PET_STAGES } from '../progress'
-import { itemsIn, vaultItems } from '../shopCatalog'
+import { WEEKLY_DROP_NAMES, itemsIn, ownedVaultItems, vaultItems, weeklyDropCountdown, weeklyDropIndex } from '../shopCatalog'
 import { useAppState } from '../state/AppState'
 import type { AvatarLoadout, ShopCategory, ShopItem } from '../types'
 import { PetHome } from './PetHome'
@@ -46,9 +46,14 @@ export function Shop() {
   const [previewEmote, setPreviewEmote] = useState<string | null>(null)
   const [previewPet, setPreviewPet] = useState(pet.stage)
   const [thumbs, setThumbs] = useState<Record<string, string>>({})
+  const [dropTick, setDropTick] = useState(() => Date.now())
+  const dropWeek = weeklyDropIndex(new Date(dropTick))
+  const countdown = weeklyDropCountdown(new Date(dropTick))
 
   useEffect(() => {
     window.scrollTo(0, 0)
+    const id = window.setInterval(() => setDropTick(Date.now()), 60000)
+    return () => window.clearInterval(id)
   }, [])
 
   const stageAvatar = useMemo(() => {
@@ -70,8 +75,12 @@ export function Shop() {
         const key = shopThumbKey(['pet', stage.stage])
         next[stage.name] = renderShopThumb({ key, avatar, petStage: stage.stage, showPetOnly: true, accent: '#ffd54f' })
       }
+      for (const item of ownedVaultItems(unlocked).filter((entry) => entry.category === 'pets')) {
+        const key = shopThumbKey(['owned-pet', item.id])
+        next[item.id] = renderShopThumb({ key, avatar, petStage: pet.stage, petCosmetic: item.id, showPetOnly: true, accent: '#ea80fc' })
+      }
     } else if (tab === 'vault') {
-      for (const item of vaultItems()) {
+      for (const item of [...vaultItems(dropWeek), ...ownedVaultItems(unlocked)]) {
         const loadout = previewLoadout(avatar, item.category, item.id)
         const key = shopThumbKey(['vault', item.id, loadout.hat, loadout.outfit, loadout.effect, loadout.pet])
         next[item.id] = renderShopThumb({
@@ -84,7 +93,7 @@ export function Shop() {
         })
       }
     } else {
-      for (const item of itemsIn(tab)) {
+      for (const item of [...itemsIn(tab), ...ownedVaultItems(unlocked).filter((entry) => entry.category === tab)]) {
         const loadout = previewLoadout(avatar, tab, item.id)
         const key = shopThumbKey([tab, item.id, loadout.hat, loadout.gloves, loadout.outfit, tab === 'emotes' ? item.id : ''])
         next[item.id] = renderShopThumb({
@@ -96,7 +105,7 @@ export function Shop() {
       }
     }
     setThumbs(next)
-  }, [tab, avatar, pet.stage])
+  }, [tab, avatar, pet.stage, dropWeek, unlocked])
 
   function tryItem(item: ShopItem) {
     playSfx('click')
@@ -121,7 +130,9 @@ export function Shop() {
     }
   }
 
-  const catalog = tab === 'vault' ? vaultItems() : tab === 'pets' ? [] : itemsIn(tab)
+  const weekly = vaultItems(dropWeek)
+  const ownedRotated = ownedVaultItems(unlocked).filter((item) => item.week !== dropWeek)
+  const catalog = tab === 'vault' ? weekly : tab === 'pets' ? [] : [...itemsIn(tab), ...ownedVaultItems(unlocked).filter((item) => item.category === tab)]
 
   return (
     <main className="shop" data-testid="bloxshop">
@@ -160,6 +171,12 @@ export function Shop() {
             ))}
           </div>
 
+          {tab === 'vault' ? (
+            <p className="weekly-drop-banner" data-testid="weekly-drop-banner">
+              WEEKLY EXCLUSIVE DROP · {WEEKLY_DROP_NAMES[dropWeek]} · Rotates in {countdown.days}d {countdown.hours}h
+            </p>
+          ) : null}
+
           {notice ? <p className="shop-notice">{notice}</p> : null}
 
           {tab === 'pets' ? (
@@ -181,6 +198,30 @@ export function Shop() {
                   <p>{stage.stage <= pet.stage ? 'Unlocked evolution' : `Evolves at ${stage.minCoins} lifetime coins`}</p>
                 </article>
               ))}
+              {ownedVaultItems(unlocked)
+                .filter((item) => item.category === 'pets')
+                .map((item) => (
+                  <article
+                    key={item.id}
+                    className={`shop-item vault-item ${avatar.pet === item.id ? 'equipped' : ''}`}
+                    data-testid={`shop-item-${item.id}`}
+                    onClick={() => tryItem(item)}
+                  >
+                    <img className="shop-thumb" src={thumbs[item.id]} alt={`${item.name} preview`} />
+                    <h3>{item.name}</h3>
+                    <p>Owned mythic pet</p>
+                    <button
+                      className="chunk-btn play"
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        buyItem(item)
+                      }}
+                    >
+                      {avatar.pet === item.id ? 'Equipped' : 'Equip'}
+                    </button>
+                  </article>
+                ))}
             </div>
           ) : (
             <div className="shop-grid">
@@ -221,6 +262,42 @@ export function Shop() {
               })}
             </div>
           )}
+          {tab === 'vault' && ownedRotated.length ? (
+            <>
+              <h2 className="owned-vault-title">Owned vault gear</h2>
+              <div className="shop-grid" data-testid="owned-vault">
+                {ownedRotated.map((item) => {
+                  const equipped =
+                    (item.category === 'hats' && avatar.hat === item.id) ||
+                    (item.category === 'outfits' && avatar.outfit === item.id) ||
+                    (item.category === 'effects' && avatar.effect === item.id) ||
+                    (item.category === 'pets' && avatar.pet === item.id)
+                  return (
+                    <article
+                      key={`owned-${item.id}`}
+                      className={`shop-item vault-item ${equipped ? 'equipped' : ''}`}
+                      data-testid={`shop-item-owned-${item.id}`}
+                      onClick={() => tryItem(item)}
+                    >
+                      <img className="shop-thumb" src={thumbs[item.id]} alt={`${item.name} preview`} />
+                      <h3>{item.name}</h3>
+                      <p>Owned · still equippable after the drop rotates.</p>
+                      <button
+                        className="chunk-btn play"
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          buyItem(item)
+                        }}
+                      >
+                        {equipped ? 'Equipped' : 'Equip'}
+                      </button>
+                    </article>
+                  )
+                })}
+              </div>
+            </>
+          ) : null}
         </div>
       </div>
       <PetHome compact />
