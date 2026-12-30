@@ -4,12 +4,15 @@ export type WorldId = 'math' | 'history' | 'rocket' | 'rivals' | 'science'
 export type CameraMode = 'first' | 'third'
 export type HitFx = 'punch' | 'laser' | 'mine' | 'finisher' | 'portal'
 export type EmoteId = 'wave' | 'dance' | 'backflip' | 'flex' | 'spin'
+export type PowerKind = 'magnet' | 'speed' | 'shield'
+export type StrikeResult = 'crate' | 'enemy' | 'rival' | 'drone' | 'orb' | 'miss'
 
 export interface LocalPose {
   x: number
   y: number
   z: number
   yaw: number
+  facing: number
   walking: boolean
   jumping: boolean
   action: string
@@ -71,6 +74,10 @@ export interface EngineOptions {
   onSpawn?: (boss: boolean) => void
   onLearn?: (id: string) => void
   onMission?: (id: string) => void
+  onPickup?: (kind: PowerKind | 'crate' | 'crown' | 'drone') => void
+  onHurt?: () => void
+  onTag?: () => void
+  onSfx?: (name: 'punch' | 'laser' | 'coin' | 'powerup' | 'hit' | 'blast') => void
 }
 
 export interface WorldPad {
@@ -78,6 +85,7 @@ export interface WorldPad {
   x: number
   z: number
   r: number
+  y?: number
 }
 
 export interface MissionDef {
@@ -95,6 +103,8 @@ export interface EngineApi {
   jump: () => void
   getNearbyTarget: () => WorldTarget | null
   playHit: (fx: HitFx) => void
+  strike: () => StrikeResult
+  celebrateKo: () => void
   playEmote: (id: EmoteId) => void
   respawn: () => void
   getLocalPose: () => LocalPose

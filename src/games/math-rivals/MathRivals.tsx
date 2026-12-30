@@ -80,12 +80,12 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
   const timer = useRef<number | null>(null)
 
   useEffect(() => {
-    if (over) return
+    if (over || !solveOpen) return
     timer.current = window.setTimeout(() => rivalShot('Too slow! Rival tagged your shield.'), 12000)
     return () => {
       if (timer.current) window.clearTimeout(timer.current)
     }
-  }, [problem, over])
+  }, [problem, over, solveOpen])
 
   function nextProblem() {
     setProblem(ctx.nextMathProblem('mix', 'all', problem.prompt, true))
@@ -156,7 +156,7 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
       return
     }
     ctx.recordMathAnswer(problem, true)
-    playWorldHit(engineRef.current, 'laser')
+    playWorldHit(engineRef.current, hyper + 1 >= 3 ? 'finisher' : 'laser')
     setSolveOpen(false)
     const fast = Date.now() - startedAt < 4500
     const hyperReady = hyper + 1 >= 3
@@ -167,7 +167,7 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
     ctx.reportQuest('punch')
     setLocked(true)
     setHyper(hyperReady ? 0 : hyper + 1)
-    setBeam(hyperReady ? 'HYPER BEAM!' : fast ? 'FAST LOCK-ON! CRIT!' : 'LOCK-ON!')
+    setBeam(hyperReady ? 'SUPER TAG!' : fast ? 'STREAK!' : 'LOCKED ON!')
     setRivalShield((hp) => {
       const next = Math.max(0, hp - dmg)
       if (next <= 0) finishRound(true)
@@ -227,6 +227,7 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
         collectedCoins={ctx.secrets.rivals}
         hudLeft={`${bot} · You ${playerShield} · Day ${ctx.mathDays}`}
         actionLabel="FIRE"
+        extraActions={[{ id: 'lock', label: 'LOCK-ON' }]}
         combat={{ name: bot, hp: rivalShield, maxHp: 5 }}
         knockedOut={playerShield <= 0}
         onRespawn={() => {
@@ -240,7 +241,34 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
         onCollectCoin={(id) => {
           if (ctx.collectSecret('rivals', id)) ctx.playSfx('coin')
         }}
-        onAction={() => setSolveOpen(true)}
+        onHurt={() => {
+          if (over || solveOpen) return
+          ctx.playSfx('hit')
+          setBeam('Rival plasma tagged you!')
+          setPlayerShield((hp) => {
+            const next = hp - 1
+            if (next <= 0) ctx.playSfx('ko')
+            return Math.max(0, next)
+          })
+        }}
+        onPickup={(kind) => {
+          if (kind === 'crate' || kind === 'drone') ctx.addCoins(kind === 'drone' ? 10 : 15)
+          if (kind === 'shield') setPlayerShield((hp) => Math.min(5, hp + 1))
+        }}
+        onTag={() => {
+          if (!over && playerShield > 0) setSolveOpen(true)
+        }}
+        onAction={(_target, extra) => {
+          if (over || playerShield <= 0) return
+          if (extra === 'lock') {
+            engineRef.current?.playHit('laser')
+            setSolveOpen(true)
+            return
+          }
+          engineRef.current?.strike()
+          const near = engineRef.current?.getNearbyTarget()
+          if (near?.kind === 'rival' || near?.id === 'rival') setSolveOpen(true)
+        }}
         onSolve={shoot}
         engineRef={engineRef}
       />

@@ -19,9 +19,9 @@ const SUPER_IMPACTS: Record<string, string> = {
 type Phase = 'start' | 'play' | 'busy' | 'pause' | 'ko' | 'complete' | 'mission'
 
 const BRAWL_MISSIONS = [
-  { id: 'switch', label: 'Bounce the Jump Pads and hit the Arena Switch', x: 10, y: 3.4, z: -14 },
-  { id: 'rings', label: 'Sprint to collect 3 Energy Rings', x: -16, y: 1.2, z: 12 },
-  { id: 'lever', label: 'Carry the Key to the Boss Gate Lever', x: 16, y: 1.2, z: 14 },
+  { id: 'chest', label: 'Bounce the obby and smash the Golden Chest', x: 10, y: 3.4, z: -14 },
+  { id: 'rings', label: 'Sprint through 4 glowing Speed Rings', x: -16, y: 1.2, z: 12 },
+  { id: 'rain', label: 'Collect the Coin Rain', x: 0, y: 1.2, z: -2 },
 ]
 
 export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
@@ -185,6 +185,8 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
         setImpact(null)
         if (remaining <= 0) {
           setEnemyPose('ko')
+          engineRef.current?.celebrateKo()
+          engineRef.current?.playHit('finisher')
           ctx.playSfx('ko')
           const boss = wave % 5 === 0
           if (boss) {
@@ -305,8 +307,40 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           onCollectCoin={(id) => {
             if (ctx.collectSecret('math', id)) ctx.playSfx('coin')
           }}
+          onHurt={() => {
+            if (phase !== 'play' || solveOpen) return
+            if (shield) {
+              setShield(false)
+              setPowerBanner('Shield blocked the slam!')
+              later(() => setPowerBanner(null), 900)
+              return
+            }
+            setHearts((h) => {
+              const next = Math.max(0, h - 1)
+              if (next <= 0) setPhase('ko')
+              return next
+            })
+          }}
+          onPickup={(kind) => {
+            if (kind === 'crate' || kind === 'crown') award(kind === 'crown' ? 40 : 15)
+            if (kind === 'magnet') {
+              setDoubleCoins(true)
+              setPowerBanner('POWER-UP! Coin Magnet!')
+            }
+            if (kind === 'speed') {
+              setPowerBanner('POWER-UP! Speed Boost!')
+              engineRef.current?.dash()
+            }
+            if (kind === 'shield') {
+              setShield(true)
+              setPowerBanner('POWER-UP! Shield!')
+            }
+            later(() => setPowerBanner(null), 1200)
+          }}
           onAction={() => {
-            if (phase === 'play') setSolveOpen(true)
+            if (phase !== 'play') return
+            const result = engineRef.current?.strike()
+            if (result === 'enemy') setSolveOpen(true)
           }}
           onSolve={(choice) => submitAnswer(choice)}
           engineRef={engineRef}
