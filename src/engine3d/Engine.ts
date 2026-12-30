@@ -20,8 +20,10 @@ import type {
   HitFx,
   LocalPose,
   RemoteAvatarState,
+  WorldId,
   WorldTarget,
 } from './types'
+import { applyRendererLook, applySkyEnvironment, worldFog, worldLights } from './renderLook'
 import { buildWorld } from './worlds'
 
 interface RemoteActor {
@@ -34,7 +36,7 @@ interface RemoteActor {
 const JUMP_SPEED = 12
 const STEP = 0.55
 const RADIUS = 0.38
-const HEIGHT = 1.85
+const HEIGHT = 2.2
 
 export function createEngine(options: EngineOptions): EngineApi {
   const renderer = new THREE.WebGLRenderer({
@@ -43,39 +45,41 @@ export function createEngine(options: EngineOptions): EngineApi {
     alpha: false,
     powerPreference: 'high-performance',
   })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  renderer.outputColorSpace = THREE.SRGBColorSpace
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  applyRendererLook(renderer)
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 160)
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 1.15)
-  const sun = new THREE.DirectionalLight(0xffffff, 1.05)
-  sun.position.set(10, 18, 8)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
-  sun.shadow.camera.near = 1
-  sun.shadow.camera.far = 60
-  sun.shadow.camera.left = -24
-  sun.shadow.camera.right = 24
-  sun.shadow.camera.top = 24
-  sun.shadow.camera.bottom = -24
-  scene.add(hemi, sun)
-
+  const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 240)
   const world = buildWorld(options.worldId, {
     eraId: options.eraId,
     planetId: options.planetId,
     rocketPower: options.rocketPower,
   })
+  const lights = worldLights(options.worldId)
+  const hemi = new THREE.HemisphereLight(lights.sky, lights.ground, lights.hemi)
+  const sun = new THREE.DirectionalLight(lights.sun, lights.sunI)
+  sun.position.set(10, 18, 8)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(1024, 1024)
+  sun.shadow.camera.near = 1
+  sun.shadow.camera.far = 90
+  sun.shadow.camera.left = -42
+  sun.shadow.camera.right = 42
+  sun.shadow.camera.top = 42
+  sun.shadow.camera.bottom = -42
+  sun.shadow.bias = -0.0007
+  sun.shadow.normalBias = 0.035
+  scene.add(hemi, sun)
   scene.add(world.root)
-  addSky(scene, world.sky, world.skyTop)
+  addSky(scene, options.worldId, world.sky, world.skyTop)
+  const envTarget = applySkyEnvironment(renderer, scene, world.skyTop, world.sky)
+  scene.fog = worldFog(options.worldId, world.sky)
 
   const player = createAvatar(options.avatar)
   player.position.copy(world.spawn)
+  player.rotation.y = 0
   scene.add(player)
 
-  const pet = createPet(options.petStage)
+  let pet = createPet(options.petStage)
   pet.visible = !options.petSleeping
   scene.add(pet)
 
@@ -95,7 +99,7 @@ export function createEngine(options: EngineOptions): EngineApi {
   const learned = new Set<string>()
   for (const coin of world.coins) coin.mesh.visible = !collected.has(coin.id)
 
-  let cameraMode: CameraMode = 'first'
+  let cameraMode: CameraMode = 'third'
   let yaw = 0
   let pitch = 0
   let moveX = 0
@@ -111,6 +115,10 @@ export function createEngine(options: EngineOptions): EngineApi {
   let emoteDuration = 0
   let cameraBeforeEmote: CameraMode | null = null
   let combatPaused = false
+  let mission: { id: string; label: string; x: number; y: number; z: number } | null = null
+  let dashT = 0
+  let ringsGot = 0
+  let loot: THREE.Group | null = null
   let fighter = world.fighter
   let patrolDir = 1
   const remotes = new Map<string, RemoteActor>()
@@ -120,6 +128,8 @@ export function createEngine(options: EngineOptions): EngineApi {
   let disposed = false
   const particles: THREE.Mesh[] = []
   const popups: { sprite: THREE.Sprite; life: number }[] = []
+  let dustT = 0
+  let moteT = 0
 
   function resize() {
     const width = options.canvas.clientWidth || window.innerWidth
@@ -164,6 +174,34 @@ export function createEngine(options: EngineOptions): EngineApi {
       scene.add(p)
       particles.push(p)
     }
+  }
+
+  function puff(color: number, at: THREE.Vector3, count = 5) {
+    for (let i = 0; i < count; i++) {
+      const p = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.1, 0.16),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 }),
+      )
+      p.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.05, (Math.random() - 0.5) * 0.4))
+      p.userData.v = new THREE.Vector3((Math.random() - 0.5) * 1.4, 0.8 + Math.random(), (Math.random() - 0.5) * 1.4)
+      p.userData.life = 0.38
+      scene.add(p)
+      particles.push(p)
+    }
+  }
+
+  function jumpRing(at: THREE.Vector3) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.45, 0.05, 8, 18),
+      new THREE.MeshBasicMaterial({ color: 0xfff176, transparent: true, opacity: 0.85 }),
+    )
+    ring.rotation.x = Math.PI / 2
+    ring.position.copy(at)
+    ring.userData.v = new THREE.Vector3(0, 0.2, 0)
+    ring.userData.life = 0.35
+    ring.userData.grow = true
+    scene.add(ring)
+    particles.push(ring)
   }
 
   function popup(text: string, at: THREE.Vector3, color?: string) {
@@ -246,6 +284,7 @@ export function createEngine(options: EngineOptions): EngineApi {
       swingLimbs(group, time, false)
       return
     }
+    if (!group.visible) return
     if (toPlayer < 4.2) {
       group.lookAt(player.position.x, group.position.y, player.position.z)
       swingLimbs(group, time, false)
@@ -264,7 +303,8 @@ export function createEngine(options: EngineOptions): EngineApi {
   function tick() {
     if (disposed) return
     raf = requestAnimationFrame(tick)
-    const dt = Math.min(0.033, clock.getDelta())
+    const rawDt = clock.getDelta()
+    const dt = Math.min(0.05, rawDt)
     const time = clock.elapsedTime
     world.update(dt, time)
     updateFighter(dt, time)
@@ -283,7 +323,10 @@ export function createEngine(options: EngineOptions): EngineApi {
     walking = mag > 0.1 && !emoteId
 
     if (!emoteId) {
-      const speed = 7.4
+      let speed = dashT > 0 ? 13.5 : 7.4
+      for (const pad of world.pads) {
+        if (pad.kind === 'speed' && Math.hypot(player.position.x - pad.x, player.position.z - pad.z) < pad.r) speed *= 1.55
+      }
       const sin = Math.sin(yaw)
       const cos = Math.cos(yaw)
       const vx = (inputX * cos + inputZ * sin) * speed
@@ -296,8 +339,8 @@ export function createEngine(options: EngineOptions): EngineApi {
         const stepTop = supportTop(player.position.x, player.position.z, player.position.y + STEP, player.position.y)
         if (stepTop > player.position.y + 0.05 && stepTop - player.position.y <= STEP) player.position.y = stepTop
       }
-      player.position.x = THREE.MathUtils.clamp(player.position.x, -22, 22)
-      player.position.z = THREE.MathUtils.clamp(player.position.z, -22, 22)
+      player.position.x = THREE.MathUtils.clamp(player.position.x, -world.bounds, world.bounds)
+      player.position.z = THREE.MathUtils.clamp(player.position.z, -world.bounds, world.bounds)
     }
 
     const prevFeet = player.position.y
@@ -317,9 +360,56 @@ export function createEngine(options: EngineOptions): EngineApi {
       onGround = player.position.y <= top + 0.02 && vy <= 0.01
       if (onGround) player.position.y = top
     }
+    if (onGround) {
+      for (const pad of world.pads) {
+        if (pad.kind === 'jump' && Math.hypot(player.position.x - pad.x, player.position.z - pad.z) < pad.r) {
+          vy = 15.5
+          onGround = false
+          options.onJump?.()
+          jumpRing(player.position.clone())
+        }
+      }
+    }
+    if (walking && onGround) {
+      dustT += dt
+      if (dustT > 0.16) {
+        dustT = 0
+        puff(options.worldId === 'history' ? 0xe0b15a : options.worldId === 'rocket' ? 0x90a4ae : 0xc5e1a5, player.position.clone())
+      }
+    }
+    if (options.worldId === 'science' || options.worldId === 'rocket') {
+      moteT += dt
+      if (moteT > 0.22) {
+        moteT = 0
+        puff(options.worldId === 'science' ? 0xea80fc : 0x80d8ff, player.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 1.4, (Math.random() - 0.5) * 6)), 1)
+      }
+    }
+    if (options.worldId === 'rocket' && moteT === 0) {
+      puff(0xff6d00, new THREE.Vector3(0, 0.25, -2), 2)
+    }
+    if (mission?.id === 'rings') {
+      for (const ring of world.rings) {
+        if (!ring.visible) continue
+        if (Math.hypot(player.position.x - ring.position.x, player.position.z - ring.position.z) < 1.5) {
+          ring.visible = false
+          ringsGot += 1
+          burst(0xfff176, ring.position.clone(), 12)
+        }
+      }
+      if (ringsGot >= 3) {
+        const done = mission
+        mission = null
+        options.onMission?.(done.id)
+      }
+    } else if (mission && Math.hypot(player.position.x - mission.x, player.position.z - mission.z) < 2.4 && player.position.y + 0.4 >= mission.y - 1.2) {
+      const done = mission
+      mission = null
+      options.onMission?.(done.id)
+    }
+    if (dashT > 0) dashT -= dt
 
     if (emoteId) {
-      emoteT += dt
+      emoteT += rawDt
       applyEmote(player, emoteId, emoteT, emoteDuration)
       const bob = Number(player.userData.emoteBob ?? 0)
       if (emoteId === 'dance') player.position.y = top + bob
@@ -336,16 +426,22 @@ export function createEngine(options: EngineOptions): EngineApi {
       }
     } else {
       player.rotation.y = yaw
-      swingLimbs(player, time, walking)
+      swingLimbs(player, time, walking, !onGround)
     }
 
     player.visible = cameraMode === 'third' || Boolean(emoteId)
 
     if (pet.visible) {
-      const follow = player.position.clone().add(new THREE.Vector3(Math.sin(yaw) * 1.3, 0, Math.cos(yaw) * 1.3))
-      pet.position.lerp(follow, 1 - Math.pow(0.001, dt))
-      pet.position.y = player.position.y + Math.abs(Math.sin(time * 8)) * 0.18
+      const rightX = Math.cos(yaw)
+      const rightZ = -Math.sin(yaw)
+      const fwdX = -Math.sin(yaw)
+      const fwdZ = -Math.cos(yaw)
+      const follow = player.position.clone().add(new THREE.Vector3(rightX * 1.25 + fwdX * 0.7, 0, rightZ * 1.25 + fwdZ * 0.7))
+      pet.position.lerp(follow, 1 - Math.pow(0.0008, dt))
+      pet.position.y = player.position.y + 0.12 + Math.abs(Math.sin(time * 9)) * 0.28
       pet.rotation.y = yaw
+      const tail = pet.userData.tail as THREE.Mesh | undefined
+      if (tail) tail.rotation.y = Math.sin(time * 8) * 0.55
     }
 
     for (const actor of remotes.values()) {
@@ -408,6 +504,7 @@ export function createEngine(options: EngineOptions): EngineApi {
       p.userData.life -= dt
       p.position.addScaledVector(p.userData.v, dt)
       p.userData.v.y -= 10 * dt
+      if (p.userData.grow) p.scale.addScalar(dt * 3.2)
       if (p.userData.life <= 0) {
         scene.remove(p)
         p.geometry.dispose()
@@ -427,17 +524,32 @@ export function createEngine(options: EngineOptions): EngineApi {
 
     if (shake > 0) shake -= dt
 
-    const eye = player.position.clone().add(new THREE.Vector3(0, 1.62, 0))
+    const eye = player.position.clone().add(new THREE.Vector3(0, 1.85, 0))
     const shakeX = shake > 0 ? (Math.random() - 0.5) * 0.12 : 0
     if (cameraMode === 'first' && !emoteId) {
       camera.position.copy(eye)
       camera.position.x += shakeX
       camera.rotation.set(pitch, yaw, 0, 'YXZ')
     } else {
-      const back = new THREE.Vector3(Math.sin(yaw) * 5.6, 2.85, Math.cos(yaw) * 5.6)
-      camera.position.copy(player.position).add(back)
-      camera.position.x += shakeX
-      camera.lookAt(player.position.x, player.position.y + 1.45, player.position.z)
+      const dist = 6
+      const shoulder = 0.85
+      const backX = -Math.sin(yaw) * dist + Math.cos(yaw) * shoulder
+      const backZ = -Math.cos(yaw) * dist - Math.sin(yaw) * shoulder
+      camera.position.set(player.position.x + backX + shakeX, player.position.y + 3.2 - pitch * 1.1, player.position.z + backZ)
+      camera.lookAt(
+        player.position.x - Math.sin(yaw) * 3.2,
+        player.position.y + 1.65 + pitch * 1.4,
+        player.position.z - Math.cos(yaw) * 3.2,
+      )
+    }
+
+    if (fighter?.group.visible) {
+      const bar = fighter.hpBar
+      const worldPos = new THREE.Vector3()
+      bar.getWorldPosition(worldPos)
+      const projected = worldPos.clone().project(camera)
+      const baseY = fighter.boss ? 3.6 : 2.15
+      bar.position.y = projected.y > 0.62 ? baseY - (projected.y - 0.62) * 2.4 : baseY
     }
 
     renderer.render(scene, camera)
@@ -449,6 +561,10 @@ export function createEngine(options: EngineOptions): EngineApi {
       remotes: remotes.size,
       spawnX: world.spawn.x,
       spawnZ: world.spawn.z,
+      facing: player.rotation.y,
+      cameraZ: camera.position.z,
+      bounds: world.bounds,
+      objective: mission ?? world.objective,
       pedestal: world.pedestal,
       maxJumpH: (JUMP_SPEED * JUMP_SPEED) / (2 * world.gravity),
       warp(x: number, y: number, z: number) {
@@ -475,6 +591,7 @@ export function createEngine(options: EngineOptions): EngineApi {
       vy = jump
       onGround = false
       options.onJump?.()
+      jumpRing(player.position.clone())
     }
   }
 
@@ -493,7 +610,9 @@ export function createEngine(options: EngineOptions): EngineApi {
     }
     const boss = Boolean(hud.boss)
     const group = createBlockyFoe(boss ? 0x5c6bc0 : 0x66bb6a, boss ? 2 : 1, boss, boss ? 'boss' : 'enemy')
-    const spot = world.pedestal
+    const zones = world.spawnZones?.length ? world.spawnZones : [world.pedestal]
+    const spot = zones[Math.max(0, (hud.wave ?? 1) - 1) % zones.length]
+    world.pedestal = spot
     group.position.set(spot.x, spot.top, spot.z)
     const hpBar = createHpBar(hud.name, hud.hp, hud.maxHp, boss)
     group.add(hpBar)
@@ -508,19 +627,20 @@ export function createEngine(options: EngineOptions): EngineApi {
       zone: { minX: spot.x - 3.5, maxX: spot.x + 3.5, minZ: spot.z - 2.2, maxZ: spot.z + 2.2 },
       hpBar,
     }
+    group.visible = true
     world.fighter = fighter
     burst(boss ? 0xff1744 : 0x40c4ff, group.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 22)
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.35, 0.7, 6, 12),
-      new THREE.MeshBasicMaterial({ color: boss ? 0xff1744 : 0x40c4ff, transparent: true, opacity: 0.55 }),
+      new THREE.CylinderGeometry(0.45, 1.1, 10, 12),
+      new THREE.MeshBasicMaterial({ color: boss ? 0xff1744 : 0xfff176, transparent: true, opacity: 0.5 }),
     )
-    beam.position.set(spot.x, 3, spot.z)
+    beam.position.set(spot.x, 5, spot.z)
     scene.add(beam)
     window.setTimeout(() => {
       scene.remove(beam)
       beam.geometry.dispose()
       ;(beam.material as THREE.Material).dispose()
-    }, 420)
+    }, 900)
     options.onSpawn?.(boss)
     syncTarget()
   }
@@ -550,6 +670,18 @@ export function createEngine(options: EngineOptions): EngineApi {
       if (target) {
         const at = new THREE.Vector3(target.x, target.y + 0.6, target.z)
         burst(fx === 'laser' ? 0x00e5ff : fx === 'mine' ? 0x40c4ff : 0xffeb3b, at, 16)
+        if (fx === 'laser') {
+          const trail = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 0.08, 2.4),
+            new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.8 }),
+          )
+          trail.position.copy(player.position).add(new THREE.Vector3(0, 1.2, 0)).lerp(at, 0.5)
+          trail.lookAt(at)
+          trail.userData.v = new THREE.Vector3()
+          trail.userData.life = 0.18
+          scene.add(trail)
+          particles.push(trail)
+        }
         popup(fx === 'finisher' ? 'CRIT!' : fx === 'laser' ? 'PEW!' : 'POW!', at.clone().add(new THREE.Vector3(0, 0.8, 0)))
       }
     },
@@ -588,11 +720,55 @@ export function createEngine(options: EngineOptions): EngineApi {
     setPetSleeping(sleeping) {
       pet.visible = !sleeping
     },
+    setPetStage(stage) {
+      const visible = pet.visible
+      scene.remove(pet)
+      pet = createPet(stage)
+      pet.visible = visible
+      scene.add(pet)
+    },
     setCombatPaused(paused) {
       combatPaused = paused
     },
     setCombatHud,
     spawnChallenger,
+    setMission(next) {
+      mission = next
+      ringsGot = 0
+      for (const ring of world.rings) ring.visible = next?.id === 'rings'
+      if (next) {
+        world.objective = { x: next.x, z: next.z, label: next.label }
+      }
+    },
+    hideFighter() {
+      if (fighter) fighter.group.visible = false
+    },
+    dropLoot() {
+      if (loot) {
+        scene.remove(loot)
+        loot = null
+      }
+      const at = fighter?.group.position ?? player.position
+      loot = new THREE.Group()
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.7), new THREE.MeshLambertMaterial({ color: 0xffc107, emissive: 0xff8f00 }))
+      chest.position.y = 0.4
+      const key = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, 0.18), new THREE.MeshLambertMaterial({ color: 0x76ff03, emissive: 0x33691e }))
+      key.position.set(0.2, 0.95, 0)
+      loot.add(chest, key)
+      loot.position.set(at.x, at.y, at.z)
+      scene.add(loot)
+      burst(0xffd54f, loot.position.clone().add(new THREE.Vector3(0, 1, 0)), 18)
+    },
+    getObjective() {
+      if (mission?.id === 'rings') {
+        const next = world.rings.find((ring) => ring.visible)
+        if (next) return { x: next.position.x, z: next.position.z, label: mission.label }
+      }
+      return mission ?? world.objective
+    },
+    dash() {
+      dashT = 0.45
+    },
     resize,
     dispose() {
       disposed = true
@@ -606,29 +782,90 @@ export function createEngine(options: EngineOptions): EngineApi {
         if (Array.isArray(material)) material.forEach((item) => item.dispose())
         else if (material) material.dispose()
       })
+      envTarget.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
     },
   }
 }
 
-function addSky(scene: THREE.Scene, bottom: number, top: number) {
+function addSky(scene: THREE.Scene, worldId: WorldId, bottom: number, top: number) {
   const canvas = document.createElement('canvas')
-  canvas.width = 16
+  canvas.width = 512
   canvas.height = 256
   const ctx = canvas.getContext('2d')
   if (ctx) {
     const gradient = ctx.createLinearGradient(0, 0, 0, 256)
-    gradient.addColorStop(0, `#${top.toString(16).padStart(6, '0')}`)
-    gradient.addColorStop(1, `#${bottom.toString(16).padStart(6, '0')}`)
+    if (worldId === 'history') {
+      gradient.addColorStop(0, '#ff8a65')
+      gradient.addColorStop(0.45, '#ffcc80')
+      gradient.addColorStop(1, '#ffe0b2')
+    } else if (worldId === 'rocket') {
+      gradient.addColorStop(0, '#02030a')
+      gradient.addColorStop(0.55, '#1a237e')
+      gradient.addColorStop(1, '#311b92')
+    } else if (worldId === 'rivals') {
+      gradient.addColorStop(0, '#4fc3f7')
+      gradient.addColorStop(0.55, '#81d4fa')
+      gradient.addColorStop(1, '#e1f5fe')
+    } else if (worldId === 'science') {
+      gradient.addColorStop(0, '#4a148c')
+      gradient.addColorStop(0.5, '#7c4dff')
+      gradient.addColorStop(1, '#ea80fc')
+    } else {
+      gradient.addColorStop(0, `#${top.toString(16).padStart(6, '0')}`)
+      gradient.addColorStop(1, `#${bottom.toString(16).padStart(6, '0')}`)
+    }
     ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, 16, 256)
+    ctx.fillRect(0, 0, 512, 256)
+    if (worldId === 'rocket') {
+      ctx.fillStyle = '#ffffff'
+      for (let i = 0; i < 80; i++) ctx.fillRect((i * 47) % 512, (i * 29) % 180, 2, 2)
+    }
+    if (worldId === 'rivals') {
+      ctx.fillStyle = '#fff176'
+      ctx.beginPath()
+      ctx.arc(410, 52, 24, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(255,255,255,0.88)'
+      for (const [x, y] of [[70, 64], [190, 46], [300, 78]] as [number, number][]) {
+        ctx.fillRect(x, y, 48, 14)
+        ctx.fillRect(x + 12, y - 10, 26, 12)
+      }
+    }
+    if (worldId === 'rocket') {
+      ctx.fillStyle = 'rgba(234,128,252,0.28)'
+      ctx.beginPath()
+      ctx.ellipse(360, 70, 90, 36, 0.4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#29b6f6'
+      ctx.beginPath()
+      ctx.arc(120, 78, 18, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    if (worldId === 'math' || worldId === 'history') {
+      ctx.fillStyle = worldId === 'history' ? '#ff7043' : '#fff176'
+      ctx.beginPath()
+      ctx.arc(400, 58, 22, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(255,255,255,0.82)'
+      for (const [x, y] of [[80, 70], [180, 50], [280, 84]] as [number, number][]) {
+        ctx.fillRect(x, y, 46, 14)
+        ctx.fillRect(x + 12, y - 10, 28, 12)
+      }
+    }
+    if (worldId === 'rivals') {
+      ctx.fillStyle = '#1565c0'
+      for (let i = 0; i < 12; i++) ctx.fillRect(20 + i * 42, 168 - (i % 4) * 14, 28, 70)
+      ctx.fillStyle = '#00e5ff'
+      for (let i = 0; i < 12; i++) ctx.fillRect(26 + i * 42, 176 - (i % 4) * 14, 6, 8)
+    }
   }
   const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(90, 24, 16),
+    new THREE.SphereGeometry(150, 28, 18),
     new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide }),
   )
   scene.add(dome)
-  scene.fog = new THREE.Fog(bottom, 28, 80)
 }

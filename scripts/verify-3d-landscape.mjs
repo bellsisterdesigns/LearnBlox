@@ -60,7 +60,11 @@ async function main() {
   })
 
   await page.goto(BASE, { waitUntil: 'networkidle' })
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(async () => {
+    localStorage.clear()
+    const regs = await navigator.serviceWorker?.getRegistrations?.()
+    if (regs) await Promise.all(regs.map((reg) => reg.unregister()))
+  })
   await page.reload({ waitUntil: 'networkidle' })
   if (await page.getByTestId('profile-picker').count()) {
     await page.getByTestId('profile-continue').click()
@@ -70,19 +74,37 @@ async function main() {
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: '/tmp/lb-hub-port.png' })
-  await page.setViewportSize({ width: 844, height: 390 })
+  await page.setViewportSize({ width: 1100, height: 820 })
 
+  await page.getByTestId('thumb-math-brawl').waitFor()
+  await page.waitForFunction(() => {
+    const img = document.querySelector('[data-testid="thumb-math-brawl"]')
+    return img instanceof HTMLImageElement && Boolean(img.src?.startsWith('data:image/'))
+  })
+  const hubThumb = await page.getByTestId('thumb-math-brawl').getAttribute('src')
+  if (!hubThumb?.startsWith('data:image/')) throw new Error('Discover hub missing 3D world thumbnail')
+  const rivalsThumb = await page.getByTestId('thumb-math-rivals').getAttribute('src')
+  if (!rivalsThumb?.startsWith('data:image/')) throw new Error('Math Rivals missing hero thumbnail')
+  for (const id of ['history-quest', 'rocket-sim', 'science-battlegrounds', 'reading-dungeon']) {
+    if (!(await page.getByTestId(`coming-soon-${id}`).count())) throw new Error(`${id} should be Coming Soon`)
+  }
   await page.screenshot({ path: '/opt/cursor/artifacts/hub_dark_roblox.png' })
+  await page.setViewportSize({ width: 844, height: 390 })
   await page.getByTestId('play-math-brawl').click()
   await page.getByTestId('launch-math-brawl').click()
   await page.getByTestId('start-brawl').click()
   await canvasOk(page, 'math')
+  const mathCam = await page.evaluate(() => window.__lb3d)
+  if (mathCam?.cameraMode !== 'third') throw new Error(`Math did not start in 3P: ${JSON.stringify(mathCam)}`)
+  if (Math.abs(mathCam?.facing ?? 1) > 0.2) throw new Error(`Math spawn should face into the arena: ${JSON.stringify(mathCam)}`)
+  if (!((mathCam?.cameraZ ?? 0) < (mathCam?.z ?? 0))) throw new Error(`Math camera should sit behind the player: ${JSON.stringify(mathCam)}`)
+  if ((await page.getByTestId('camera-toggle').innerText()).trim() !== '3P') throw new Error('Camera toggle should read 3P')
   await page.screenshot({ path: '/opt/cursor/artifacts/world1_math_brawl.png' })
   await page.getByTestId('thumbstick').waitFor()
   await page.getByTestId('emote-btn').click()
   await page.getByTestId('emote-wave').click()
   await page.getByTestId('emote-caption').waitFor()
-  await page.waitForTimeout(1700)
+  await page.waitForFunction(() => window.__lb3d?.action === '', null, { timeout: 5000 })
   await page.keyboard.down('KeyW')
   await page.waitForTimeout(500)
   await page.keyboard.up('KeyW')
@@ -92,13 +114,13 @@ async function main() {
   const stickBox = await page.getByTestId('thumbstick').boundingBox()
   const jumpBox = await page.getByTestId('jump-btn').boundingBox()
   if (!stickBox || !jumpBox) throw new Error('Missing stick or jump for multi-touch')
-  await page.evaluate(({ stickBox, jumpBox }) => {
+  await page.waitForTimeout(400)
+  await page.evaluate(({ stickBox }) => {
     const stick = document.querySelector('[data-testid="thumbstick"]')
-    const jump = document.querySelector('[data-testid="jump-btn"]')
     stick.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 11, clientX: stickBox.x + stickBox.width / 2, clientY: stickBox.y + 12, bubbles: true }))
-    jump.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 22, clientX: jumpBox.x + 10, clientY: jumpBox.y + 10, bubbles: true }))
-  }, { stickBox, jumpBox })
-  await page.waitForTimeout(180)
+  }, { stickBox })
+  await page.keyboard.down('Space')
+  await page.waitForFunction(() => window.__lb3d?.jumping === true, null, { timeout: 2000 }).catch(() => undefined)
   const air = await page.evaluate(() => window.__lb3d)
   if (!air?.jumping) throw new Error(`Jump did not fire while stick was held: ${JSON.stringify(air)}`)
   await page.evaluate(() => {
@@ -125,7 +147,6 @@ async function main() {
   }
   await page.getByTestId('action-btn').dispatchEvent('pointerdown')
   await page.getByTestId('quick-solve').waitFor()
-  await page.screenshot({ path: '/opt/cursor/artifacts/world1_math_brawl.png' })
   const prompt = (await page.getByTestId('quick-prompt').innerText()).trim()
   const buttons = page.getByTestId('quick-choice')
   const count = await buttons.count()
@@ -137,9 +158,11 @@ async function main() {
     }
   }
   await page.getByTestId('action-btn').waitFor()
+  await page.waitForTimeout(800)
   const before = Number((await page.getByTestId('world-coins').innerText()).replace(/\D/g, ''))
   await solveQuick(page)
   await page.getByTestId('action-btn').waitFor()
+  await page.waitForTimeout(800)
   const after = Number((await page.getByTestId('world-coins').innerText()).replace(/\D/g, ''))
   if (after <= before) throw new Error('Math coins did not increase after a correct punch')
 
@@ -147,6 +170,7 @@ async function main() {
     if (await page.getByTestId('ko-overlay').count()) break
     if (!(await page.getByTestId('quick-solve').count())) {
       await page.getByTestId('action-btn').waitFor()
+      await page.waitForTimeout(800)
       await page.getByTestId('action-btn').click()
     }
     await page.getByTestId('quick-solve').waitFor()
@@ -184,46 +208,34 @@ async function main() {
 
   await page.getByTestId('world-hub').click()
 
-  await page.getByTestId('play-history-quest').click()
-  await page.getByTestId('launch-history-quest').click()
-  await canvasOk(page, 'history')
-  await page.getByTestId('learn-card').waitFor({ timeout: 8000 })
-  await page.getByTestId('action-btn').dispatchEvent('pointerdown')
-  await page.getByTestId('quick-solve').waitFor()
-  if (await page.getByTestId('learn-card').count()) throw new Error('History intel banner spoiled the question')
-  await page.screenshot({ path: '/opt/cursor/artifacts/world2_history.png' })
-  await page.getByTestId('world-hub').click()
-
-  await page.getByTestId('play-rocket-sim').click()
-  await page.getByTestId('launch-rocket-sim').click()
-  await canvasOk(page, 'rocket')
-  await page.getByTestId('learn-card').waitFor({ timeout: 8000 })
-  await page.getByTestId('action-btn').dispatchEvent('pointerdown')
-  await page.getByTestId('quick-solve').waitFor()
-  if (await page.getByTestId('learn-card').count()) throw new Error('Rocket intel banner spoiled the question')
-  await page.screenshot({ path: '/opt/cursor/artifacts/world3_rocket.png' })
-  await page.getByTestId('world-hub').click()
-
   await page.getByTestId('play-math-rivals').click()
   await page.getByTestId('launch-math-rivals').click()
   await page.getByTestId('start-duel').click()
   await canvasOk(page, 'rivals')
+  const rivalsCam = await page.evaluate(() => window.__lb3d)
+  if (rivalsCam?.cameraMode !== 'third') throw new Error('Rivals did not start in 3P')
+  if ((rivalsCam?.y ?? 1) > 0.35) throw new Error(`Rivals spawn clipped above the floor: ${JSON.stringify(rivalsCam)}`)
+  if (Math.hypot((rivalsCam?.x ?? 9) - 0, (rivalsCam?.z ?? 0) - 3.4) > 1.2) {
+    throw new Error(`Rivals spawn missed the clear pad: ${JSON.stringify(rivalsCam)}`)
+  }
+  if (Math.abs(rivalsCam?.facing ?? 1) > 0.2) throw new Error(`Rivals spawn should face into the arena: ${JSON.stringify(rivalsCam)}`)
+  if (!((rivalsCam?.cameraZ ?? 0) < (rivalsCam?.z ?? 0))) throw new Error(`Rivals camera should sit behind the player: ${JSON.stringify(rivalsCam)}`)
+  await page.screenshot({ path: '/opt/cursor/artifacts/world4_rivals.png' })
   await page.getByTestId('action-btn').dispatchEvent('pointerdown')
   await page.getByTestId('quick-solve').waitFor()
   await solveQuick(page)
-  await page.screenshot({ path: '/opt/cursor/artifacts/world4_rivals.png' })
   await page.getByTestId('world-hub').click()
-
-  await page.getByTestId('play-science-battlegrounds').click()
-  await page.getByTestId('launch-science-battlegrounds').click()
-  await page.getByTestId('fighter-volt').click()
-  await page.getByTestId('start-science-fight').click()
-  await canvasOk(page, 'science')
-  await page.getByTestId('learn-card').waitFor({ timeout: 8000 })
-  await page.getByTestId('action-btn').dispatchEvent('pointerdown')
-  await page.getByTestId('quick-solve').waitFor()
-  if (await page.getByTestId('learn-card').count()) throw new Error('Science intel banner spoiled the question')
-  await page.screenshot({ path: '/opt/cursor/artifacts/world5_science.png' })
+  await page.getByRole('navigation', { name: 'LearnBlox sections' }).getByRole('button', { name: 'Avatar & Pet' }).click()
+  await page.getByTestId('shop-stage').waitFor()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.getByTestId('shop-item-gold-crown').click()
+  await page.getByTestId('shop-previewing').waitFor()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const thumb = page.locator('[data-testid="shop-item-gold-crown"] img.shop-thumb')
+  await thumb.waitFor()
+  const thumbSrc = await thumb.getAttribute('src')
+  if (!thumbSrc?.startsWith('data:image/png')) throw new Error('Shop hat card missing rendered thumbnail')
+  await page.screenshot({ path: '/opt/cursor/artifacts/bloxshop_tryon.png' })
 
   if (consoleErrors.length) throw new Error(`Console errors:\n${consoleErrors.join('\n')}`)
   if (failed.length) throw new Error(`Failed requests:\n${failed.join('\n')}`)

@@ -16,7 +16,13 @@ const SUPER_IMPACTS: Record<string, string> = {
   'rainbow-smash': 'RAINBOW KO!',
 }
 
-type Phase = 'start' | 'play' | 'busy' | 'pause' | 'ko' | 'complete'
+type Phase = 'start' | 'play' | 'busy' | 'pause' | 'ko' | 'complete' | 'mission'
+
+const BRAWL_MISSIONS = [
+  { id: 'switch', label: 'Bounce the Jump Pads and hit the Arena Switch', x: 10, y: 3.4, z: -14 },
+  { id: 'rings', label: 'Sprint to collect 3 Energy Rings', x: -16, y: 1.2, z: 12 },
+  { id: 'lever', label: 'Carry the Key to the Boss Gate Lever', x: 16, y: 1.2, z: 14 },
+]
 
 export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
   const [grade, setGrade] = useState<GradeMode>('mix')
@@ -53,6 +59,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
   const [megaCrit, setMegaCrit] = useState(false)
   const [powerBanner, setPowerBanner] = useState<string | null>(null)
   const [firstKoDrop, setFirstKoDrop] = useState(true)
+  const [mission, setMission] = useState<(typeof BRAWL_MISSIONS)[number] | null>(null)
   const timers = useRef<number[]>([])
 
   const enemy = useMemo(() => enemyForWave(wave), [wave])
@@ -69,7 +76,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
   }
 
   function nextProblem() {
-    setProblem(generateProblem(grade, topic, problem.prompt, tierRef.current))
+    setProblem(ctx.nextMathProblem(grade, topic, problem.prompt))
     setTyped('')
     setFlashAnswer(null)
     setTip(null)
@@ -92,10 +99,11 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
     setMegaCrit(false)
     setPowerBanner(null)
     setFirstKoDrop(true)
+    setMission(null)
     setHeroPose('idle')
     setEnemyPose('idle')
     setAdaptive(createAdaptive())
-    setProblem(generateProblem(grade, topic, problem.prompt, 1))
+    setProblem(ctx.nextMathProblem(grade, topic, problem.prompt))
     setSolveOpen(false)
     setPhase('play')
     ctx.recordStat('gamesPlayed')
@@ -130,6 +138,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
     const correct = answersMatch(raw, problem.answer)
     setPhase('busy')
 
+    ctx.recordMathAnswer(problem, correct)
     setAdaptive((prev) => recordAdaptive(prev, correct))
     if (correct) {
       playWorldHit(engineRef.current, 'punch')
@@ -197,16 +206,11 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           setFirstKoDrop(false)
           setDoubleCoins(false)
           setWaveMisses(0)
-          const nextWave = wave + 1
           ctx.recordStat('bestWave', wave)
           later(() => {
-            const spawned = enemyForWave(nextWave)
-            setWave(nextWave)
-            setEnemyHp(spawned.maxHp)
-            setEnemyPose('idle')
+            setMission(BRAWL_MISSIONS[(wave - 1) % BRAWL_MISSIONS.length])
             setPerfect(false)
-            nextProblem()
-            setPhase('play')
+            setPhase('mission')
           }, 700)
         } else {
           setEnemyPose('idle')
@@ -261,7 +265,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
 
   return (
     <div className="math-brawl play-3d" data-testid="math-brawl">
-      {phase === 'play' || phase === 'busy' || phase === 'ko' ? (
+      {phase === 'play' || phase === 'busy' || phase === 'ko' || phase === 'mission' ? (
         <GameViewport
           worldId="math"
           avatar={ctx.avatar}
@@ -270,14 +274,28 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           coins={ctx.coins}
           soundEnabled={ctx.soundEnabled}
           collectedCoins={ctx.secrets.math}
-          hudLeft={`Wave ${wave} · ♥ ${hearts} · T${adaptive.tier}`}
+          hudLeft={phase === 'mission' && mission ? mission.label : `Wave ${wave} · ♥ ${hearts} · Day ${ctx.mathDays}`}
           actionLabel="PUNCH"
           combat={{ name: enemy.name, hp: enemyHp, maxHp: enemy.maxHp, boss: wave % 5 === 0, wave }}
+          mission={mission}
+          missionLocked={phase === 'mission'}
+          onMission={() => {
+            award(25)
+            const nextWave = wave + 1
+            const spawned = enemyForWave(nextWave)
+            setMission(null)
+            setWave(nextWave)
+            setEnemyHp(spawned.maxHp)
+            setEnemyPose('idle')
+            nextProblem()
+            setPhase('play')
+          }}
           knockedOut={phase === 'ko' || hearts <= 0}
           onRespawn={() => {
             setHearts(5)
             setCombo(0)
             setSolveOpen(false)
+            setMission(null)
             nextProblem()
             setPhase('play')
           }}
@@ -294,7 +312,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           engineRef={engineRef}
         />
       ) : null}
-      <div className="game-toolbar" hidden={phase === 'play' || phase === 'busy' || phase === 'ko'}>
+      <div className="game-toolbar" hidden={phase === 'play' || phase === 'busy' || phase === 'ko' || phase === 'mission'}>
         <button className="chunk-btn ghost" type="button" onClick={ctx.onExitToHub}>
           Hub
         </button>
@@ -310,7 +328,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
         </button>
       </div>
 
-      {phase === 'play' || phase === 'busy' || phase === 'ko' ? null : (
+      {phase === 'play' || phase === 'busy' || phase === 'ko' || phase === 'mission' ? null : (
       <BattleArena
         avatar={ctx.avatar}
         enemy={enemy}
@@ -342,7 +360,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
       )}
       {perfect ? <p className="perfect-banner" data-testid="perfect-round">PERFECT ROUND! +30 Coins</p> : null}
 
-      {phase === 'play' || phase === 'busy' || phase === 'ko' ? null : (
+      {phase === 'play' || phase === 'busy' || phase === 'ko' || phase === 'mission' ? null : (
       <section className="math-panel">
         <div className="math-panel-head">
           <span>Solve to Punch!</span>

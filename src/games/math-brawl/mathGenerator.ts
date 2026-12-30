@@ -128,10 +128,10 @@ function divProblem(maxFactor: number): MathProblem {
 }
 
 function addProblem(digits: 2 | 3 | 4): MathProblem {
-  const max = digits === 2 ? 99 : digits === 3 ? 999 : 4999
-  const min = digits === 2 ? 12 : digits === 3 ? 110 : 1200
+  const max = digits === 2 ? 49 : 89
+  const min = digits === 2 ? 12 : 21
   const a = randInt(min, max)
-  const b = randInt(min, Math.min(max, digits === 4 ? 2999 : max))
+  const b = randInt(11, digits === 2 ? 29 : 39)
   const answer = a + b
   return {
     prompt: `${a} + ${b} = ?`,
@@ -142,10 +142,10 @@ function addProblem(digits: 2 | 3 | 4): MathProblem {
 }
 
 function subProblem(digits: 2 | 3 | 4): MathProblem {
-  const max = digits === 2 ? 99 : digits === 3 ? 999 : 4999
-  const min = digits === 2 ? 20 : digits === 3 ? 150 : 1500
+  const max = digits === 2 ? 59 : 99
+  const min = digits === 2 ? 20 : 36
   const a = randInt(min, max)
-  const b = randInt(Math.floor(min / 2), a - 1)
+  const b = randInt(11, Math.min(29, a - 1))
   const answer = a - b
   return {
     prompt: `${a} − ${b} = ?`,
@@ -181,8 +181,8 @@ function missingAdd(): MathProblem {
 }
 
 function twoByOne(): MathProblem {
-  const a = randInt(12, 48)
-  const b = randInt(3, 9)
+  const a = pick([12, 15, 16, 20, 24, 25])
+  const b = pick([3, 4, 5, 11])
   const answer = a * b
   return {
     prompt: `${a} × ${b} = ?`,
@@ -193,8 +193,8 @@ function twoByOne(): MathProblem {
 }
 
 function twoDigitDiv(): MathProblem {
-  const b = randInt(2, 9)
-  const answer = randInt(11, 24)
+  const b = pick([4, 5, 6, 8])
+  const answer = pick([12, 15, 20, 24])
   const a = b * answer
   return {
     prompt: `${a} ÷ ${b} = ?`,
@@ -258,8 +258,8 @@ function wordProblem(grade: 3 | 4): MathProblem {
     }
   }
   if (kind === 'add') {
-    const a = grade === 3 ? randInt(24, 180) : randInt(120, 860)
-    const b = grade === 3 ? randInt(18, 160) : randInt(90, 740)
+    const a = grade === 3 ? randInt(14, 48) : randInt(24, 76)
+    const b = grade === 3 ? randInt(11, 29) : randInt(13, 38)
     const answer = a + b
     return {
       prompt: `${pick(['Ava', 'Noah', 'Mia'])} read ${a} pages on Monday and ${b} pages on Tuesday. How many pages in all?`,
@@ -268,8 +268,8 @@ function wordProblem(grade: 3 | 4): MathProblem {
       kind: 'integer',
     }
   }
-  const a = grade === 3 ? randInt(80, 240) : randInt(250, 980)
-  const b = randInt(18, a - 20)
+  const a = grade === 3 ? randInt(28, 69) : randInt(42, 98)
+  const b = randInt(11, Math.min(35, a - 8))
   const answer = a - b
   return {
     prompt: `${pick(['Leo', 'Zoe', 'Ben'])} had ${a} coins and spent ${b}. How many coins are left?`,
@@ -308,48 +308,74 @@ function grade4(topic: TopicFilter): MathProblem {
   return wordProblem(4)
 }
 
-function tierProblem(tier: number, topic: TopicFilter): MathProblem {
-  if (tier <= 1) {
-    const roll = Math.random()
-    if (topic === 'muldiv' || (topic === 'all' && roll < 0.4)) {
-      const a = pick([2, 5, 10])
-      const b = randInt(1, 10)
-      const answer = a * b
-      return { prompt: `${a} × ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [a + b, answer + a, answer - a]), kind: 'integer' }
-    }
-    if (Math.random() < 0.5) {
-      const a = randInt(2, 12)
-      const b = randInt(1, 9)
-      const answer = a + b
-      return { prompt: `${a} + ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [a + b + 1, a + b - 1, a]), kind: 'integer' }
-    }
-    const a = randInt(8, 18)
-    const b = randInt(1, a - 1)
-    const answer = a - b
-    return { prompt: `${a} − ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [answer + 1, answer + 2, b]), kind: 'integer' }
+function starterProblem(topic: TopicFilter): MathProblem {
+  const roll = Math.random()
+  if (topic === 'muldiv' || (topic === 'all' && roll < 0.42)) {
+    const a = pick([2, 3, 5, 10])
+    const b = randInt(2, 10)
+    const answer = a * b
+    return { prompt: `${a} × ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [a + b, answer + a, answer - a, answer + 2]), kind: 'integer' }
   }
-  if (tier === 2) {
-    const roll = Math.random()
-    if (topic === 'muldiv' || (topic === 'all' && roll < 0.45)) {
-      const a = pick([3, 4, 6])
-      const b = randInt(2, 10)
-      const answer = a * b
-      return { prompt: `${a} × ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [answer + a, answer - a, a + b]), kind: 'integer' }
-    }
-    if (Math.random() < 0.5) return addProblem(2)
-    return subProblem(2)
+  if (Math.random() < 0.5) {
+    const a = randInt(4, 15)
+    const b = randInt(3, 12)
+    const answer = a + b
+    return { prompt: `${a} + ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [answer + 1, answer - 1, a, b]), kind: 'integer' }
   }
-  if (tier === 3) return grade3(topic)
-  if (tier === 4) return grade4(topic === 'word' ? 'all' : topic)
+  const a = randInt(9, 28)
+  const b = randInt(2, Math.min(12, a - 1))
+  const answer = a - b
+  return { prompt: `${a} − ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [answer + 1, answer + 2, b, a]), kind: 'integer' }
+}
+
+function fluencyProblem(topic: TopicFilter): MathProblem {
+  const roll = Math.random()
+  if (topic === 'muldiv' || (topic === 'all' && roll < 0.5)) {
+    if (Math.random() < 0.55) return mulProblem(10)
+    return divProblem(10)
+  }
+  return Math.random() < 0.5 ? addProblem(2) : subProblem(2)
+}
+
+function solidProblem(topic: TopicFilter, snappy: boolean): MathProblem {
+  if (snappy) {
+    const roll = Math.random()
+    if (topic === 'addsub' || (topic === 'all' && roll < 0.35)) return Math.random() < 0.5 ? addProblem(2) : subProblem(2)
+    if (Math.random() < 0.5) return mulProblem(12)
+    return divProblem(12)
+  }
+  if (topic === 'all' && Math.random() < 0.18) {
+    return { prompt: 'Half of 16 = ?', answer: '8', choices: integerChoices(8, [4, 6, 12, 10]), kind: 'integer' }
+  }
+  return grade3(topic === 'word' ? 'all' : topic)
+}
+
+function stretchProblem(topic: TopicFilter, snappy: boolean): MathProblem {
+  if (snappy) {
+    const roll = Math.random()
+    if (roll < 0.4) return twoByOne()
+    if (roll < 0.7) return mulProblem(12)
+    return twoDigitDiv()
+  }
+  if (topic === 'all' && Math.random() < 0.16) {
+    return { prompt: '1/4 of 20 = ?', answer: '5', choices: integerChoices(5, [4, 8, 10, 6]), kind: 'integer' }
+  }
   return grade4(topic)
 }
 
-export function generateProblem(grade: GradeMode, topic: TopicFilter, avoidPrompt?: string, tier = 3): MathProblem {
-  const resolvedTier = grade === '3' ? Math.min(tier, 3) : grade === '4' ? Math.max(tier, Math.min(tier, 5)) : tier
-  let problem = tierProblem(resolvedTier, topic)
+function tierProblem(tier: number, topic: TopicFilter, snappy = false): MathProblem {
+  if (tier <= 1) return starterProblem(topic)
+  if (tier === 2) return fluencyProblem(topic)
+  if (tier === 3) return solidProblem(topic, snappy)
+  return stretchProblem(topic, snappy)
+}
+
+export function generateProblem(grade: GradeMode, topic: TopicFilter, avoidPrompt?: string, tier = 1, snappy = false): MathProblem {
+  const resolvedTier = grade === '3' ? Math.min(tier, 3) : tier
+  let problem = tierProblem(resolvedTier, topic, snappy)
   let guard = 0
   while (avoidPrompt && problem.prompt === avoidPrompt && guard < 8) {
-    problem = tierProblem(resolvedTier, topic)
+    problem = tierProblem(resolvedTier, topic, snappy)
     guard += 1
   }
   const unique = Array.from(new Set(problem.choices))

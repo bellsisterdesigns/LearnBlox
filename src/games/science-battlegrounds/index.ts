@@ -7,7 +7,7 @@ export const scienceBattlegrounds: GameDefinition = {
   subject: 'Science',
   gradeLevel: '3rd & 4th Grade',
   tagline: 'Pick a science fighter and unleash cinematic energy clashes!',
-  status: 'playable',
+  status: 'coming-soon',
   accentColor: '#ff7043',
   component: ScienceBattlegrounds,
 }

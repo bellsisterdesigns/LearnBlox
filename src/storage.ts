@@ -1,5 +1,6 @@
 import { loadProfileIndex, profileSaveKey } from './profiles'
 import { emptyDaily, emptySecrets, emptyStreak, localDateKey, syncCalendar } from './progress'
+import { emptyMastery } from './learn/mastery'
 import type { DailyQuestId, HistorySave, RocketSave, SaveData } from './types'
 
 export const SAVE_KEY = 'learnblox-save-v1'
@@ -59,6 +60,7 @@ export const DEFAULT_SAVE: SaveData = {
   petSleeping: false,
   petRewardedStage: 1,
   secrets: emptySecrets(),
+  mathMastery: emptyMastery(),
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -180,11 +182,33 @@ export function loadSave(profileId?: string): SaveData {
           ? Object.fromEntries(Object.entries(parsed.science.mastery).map(([key, value]) => [key, num(value)]))
           : {},
       },
+      mathMastery: readMastery(parsed.mathMastery),
     }
     return syncCalendar(loaded)
   } catch {
     return syncCalendar(structuredClone(DEFAULT_SAVE))
   }
+}
+
+function readMastery(value: unknown) {
+  if (!isRecord(value)) return emptyMastery()
+  const days = Array.isArray(value.days) ? value.days.filter((day): day is string => typeof day === 'string') : []
+  const review = Array.isArray(value.review)
+    ? value.review.flatMap((item) => {
+        if (!isRecord(item) || typeof item.prompt !== 'string' || typeof item.answer !== 'string') return []
+        return [
+          {
+            prompt: item.prompt,
+            answer: item.answer,
+            choices: Array.isArray(item.choices) ? item.choices.filter((choice): choice is string => typeof choice === 'string') : [item.answer],
+            kind: (item.kind === 'fraction' ? 'fraction' : 'integer') as 'integer' | 'fraction',
+            due: Math.max(0, num(item.due)),
+          },
+        ]
+      })
+    : []
+  const hits = isRecord(value.hits) ? Object.fromEntries(Object.entries(value.hits).map(([key, hit]) => [key, num(hit)])) : {}
+  return { days: days.length ? days : emptyMastery().days, review, hits }
 }
 
 function questProgress(value: unknown) {

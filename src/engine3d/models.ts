@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { OUTFIT_COLORS } from '../shopCatalog'
 import type { AvatarLoadout } from '../types'
-import { faceTexture, getTexture, type TexKind } from './textures'
+import { denimTexture, faceTexture, getTexture, outfitTexture, type TexKind } from './textures'
 
 const GLOVE: Record<string, number> = {
   classic: 0xffcc80,
@@ -11,15 +11,35 @@ const GLOVE: Record<string, number> = {
   'dragon-claws': 0x8e24aa,
 }
 
-export function mat(color: number, extras?: THREE.MeshLambertMaterialParameters) {
-  return new THREE.MeshLambertMaterial({ color, ...extras })
+export function mat(color: number, extras?: THREE.MeshStandardMaterialParameters) {
+  const metal = extras?.metalness ?? (extras?.emissive ? 0.18 : 0.04)
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: extras?.roughness ?? 0.62,
+    metalness: metal,
+    envMapIntensity: 0.85,
+    ...extras,
+  })
 }
 
 export function texMat(kind: TexKind, color: number, repeat = 2) {
   const map = getTexture(kind).clone()
   map.repeat.set(repeat, repeat)
   map.needsUpdate = true
-  return new THREE.MeshLambertMaterial({ color, map })
+  const bump = getTexture(kind).clone()
+  bump.repeat.set(repeat, repeat)
+  bump.needsUpdate = true
+  const metal = kind === 'metal' || kind === 'neon' ? 0.55 : kind === 'lunar' ? 0.12 : 0.05
+  const roughness = kind === 'metal' ? 0.32 : kind === 'neon' ? 0.28 : kind === 'grass' ? 0.86 : 0.68
+  return new THREE.MeshStandardMaterial({
+    color,
+    map,
+    bumpMap: bump,
+    bumpScale: kind === 'studs' || kind === 'arena' ? 0.08 : 0.04,
+    roughness,
+    metalness: metal,
+    envMapIntensity: 0.9,
+  })
 }
 
 export function box(
@@ -48,7 +68,7 @@ export function addOutline(mesh: THREE.Mesh, color = 0x111216) {
   return mesh
 }
 
-function facePlate(kind: 'hero' | 'enemy' | 'boss' | 'robot' | 'visor', y: number, z: number, scale = 1) {
+function facePlate(kind: 'hero' | 'enemy' | 'boss' | 'robot' | 'visor' | 'pet', y: number, z: number, scale = 1) {
   const plate = new THREE.Mesh(
     new THREE.PlaneGeometry(0.62 * scale, 0.62 * scale),
     new THREE.MeshBasicMaterial({ map: faceTexture(kind), transparent: true }),
@@ -57,20 +77,65 @@ function facePlate(kind: 'hero' | 'enemy' | 'boss' | 'robot' | 'visor', y: numbe
   return plate
 }
 
+function mappedBox(w: number, h: number, d: number, map: THREE.Texture, x: number, y: number, z: number) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.58, metalness: 0.08, envMapIntensity: 0.8 }),
+  )
+  mesh.position.set(x, y, z)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  return mesh
+}
+
+function coversHair(hat: string) {
+  return hat === 'knight-helm' || hat === 'dino-hood' || hat === 'astro-helmet'
+}
+
+function addHair(group: THREE.Group) {
+  const hair = new THREE.Group()
+  hair.userData.hair = true
+  const brown = 0x6d4c41
+  const dark = 0x4e342e
+  const light = 0x8d6e63
+  hair.add(box(0.68, 0.2, 0.68, brown, 0, 2.46, 0))
+  hair.add(box(0.6, 0.16, 0.2, dark, 0, 2.36, 0.28))
+  hair.add(box(0.16, 0.34, 0.16, brown, -0.2, 2.66, 0.06))
+  hair.add(box(0.14, 0.42, 0.14, light, -0.05, 2.74, -0.04))
+  hair.add(box(0.16, 0.36, 0.16, brown, 0.13, 2.7, 0.02))
+  hair.add(box(0.13, 0.3, 0.13, dark, 0.24, 2.62, -0.1))
+  hair.add(box(0.13, 0.2, 0.34, brown, -0.3, 2.28, -0.04))
+  hair.add(box(0.13, 0.2, 0.34, brown, 0.3, 2.28, -0.04))
+  hair.add(box(0.52, 0.18, 0.16, dark, 0.04, 2.32, -0.28))
+  group.add(hair)
+}
+
 export function createAvatar(avatar: AvatarLoadout): THREE.Group {
   const group = new THREE.Group()
-  const shirt = new THREE.Color(OUTFIT_COLORS[avatar.outfit] ?? '#1e88e5').getHex()
+  const accent = OUTFIT_COLORS[avatar.outfit] ?? '#1e88e5'
+  const shirt = new THREE.Color(accent).getHex()
   const glove = GLOVE[avatar.gloves] ?? 0xffcc80
-  const head = addOutline(box(0.72, 0.72, 0.72, 0xffe0b2, 0, 1.62, 0))
-  const neck = box(0.28, 0.12, 0.28, 0xffe0b2, 0, 1.22, 0)
-  const torso = addOutline(box(0.92, 0.88, 0.48, shirt, 0, 0.78, 0))
-  const leftArm = box(0.28, 0.82, 0.28, shirt, -0.62, 0.8, 0)
-  const rightArm = box(0.28, 0.82, 0.28, shirt, 0.62, 0.8, 0)
-  const leftHand = box(0.3, 0.22, 0.3, glove, -0.62, 0.34, 0)
-  const rightHand = box(0.3, 0.22, 0.3, glove, 0.62, 0.34, 0)
-  const leftLeg = box(0.32, 0.78, 0.32, 0x1565c0, -0.22, 0.39, 0)
-  const rightLeg = box(0.32, 0.78, 0.32, 0x1565c0, 0.22, 0.39, 0)
-  group.add(head, neck, torso, leftArm, rightArm, leftHand, rightHand, leftLeg, rightLeg, facePlate('hero', 1.62, 0.37))
+  const jacket = outfitTexture(accent)
+  const denim = denimTexture()
+  const head = addOutline(box(0.66, 0.66, 0.66, 0xffe0b2, 0, 2.08, 0))
+  const neck = box(0.22, 0.12, 0.22, 0xffe0b2, 0, 1.7, 0)
+  const torso = addOutline(mappedBox(0.74, 0.78, 0.4, jacket, 0, 1.28, 0))
+  const leftArm = mappedBox(0.22, 0.78, 0.22, jacket, -0.5, 1.28, 0)
+  const rightArm = mappedBox(0.22, 0.78, 0.22, jacket, 0.5, 1.28, 0)
+  leftArm.add(box(0.24, 0.1, 0.24, 0xeceff1, 0, -0.42, 0))
+  rightArm.add(box(0.24, 0.1, 0.24, 0xeceff1, 0, -0.42, 0))
+  const leftHand = box(0.24, 0.2, 0.24, glove, 0, -0.56, 0)
+  const rightHand = box(0.24, 0.2, 0.24, glove, 0, -0.56, 0)
+  leftArm.add(leftHand)
+  rightArm.add(rightHand)
+  const leftLeg = mappedBox(0.26, 0.92, 0.26, denim, -0.17, 0.58, 0)
+  const rightLeg = mappedBox(0.26, 0.92, 0.26, denim, 0.17, 0.58, 0)
+  leftLeg.add(box(0.28, 0.14, 0.36, shirt, 0, -0.5, 0.04))
+  rightLeg.add(box(0.28, 0.14, 0.36, shirt, 0, -0.5, 0.04))
+  leftLeg.add(box(0.3, 0.06, 0.38, 0xf5f5f5, 0, -0.58, 0.04))
+  rightLeg.add(box(0.3, 0.06, 0.38, 0xf5f5f5, 0, -0.58, 0.04))
+  group.add(head, neck, torso, leftArm, rightArm, leftLeg, rightLeg, facePlate('hero', 2.08, 0.34))
+  if (!coversHair(avatar.hat)) addHair(group)
   addHat(group, avatar.hat)
   group.userData.limbs = { leftArm, rightArm, leftLeg, rightLeg, rightHand }
   return group
@@ -78,20 +143,21 @@ export function createAvatar(avatar: AvatarLoadout): THREE.Group {
 
 function addHat(group: THREE.Group, hat: string) {
   if (hat === 'gold-crown') {
-    group.add(box(0.78, 0.16, 0.78, 0xffd54f, 0, 1.98, 0))
-    group.add(box(0.16, 0.22, 0.16, 0xffc107, 0, 2.12, 0))
+    group.add(box(0.74, 0.16, 0.74, 0xffd54f, 0, 2.62, 0))
+    group.add(box(0.16, 0.22, 0.16, 0xffc107, 0, 2.78, 0))
   } else if (hat === 'knight-helm') {
-    group.add(box(0.82, 0.4, 0.82, 0x90a4ae, 0, 1.78, 0))
+    group.add(box(0.78, 0.42, 0.78, 0x90a4ae, 0, 2.16, 0))
   } else if (hat === 'dino-hood') {
-    group.add(box(0.86, 0.36, 0.86, 0x66bb6a, 0, 1.82, 0))
+    group.add(box(0.82, 0.38, 0.82, 0x66bb6a, 0, 2.2, 0))
   } else if (hat === 'astro-helmet') {
-    group.add(box(0.88, 0.5, 0.88, 0xb3e5fc, 0, 1.7, 0))
+    group.add(box(0.84, 0.52, 0.84, 0xb3e5fc, 0, 2.1, 0))
   } else if (hat === 'wizard-hat') {
-    group.add(box(0.9, 0.12, 0.9, 0x7e57c2, 0, 1.92, 0))
-    group.add(box(0.4, 0.5, 0.4, 0x5e35b1, 0, 2.2, 0))
+    group.add(box(0.86, 0.12, 0.86, 0x7e57c2, 0, 2.58, 0))
+    group.add(box(0.38, 0.52, 0.38, 0x5e35b1, 0, 2.88, 0))
   } else {
-    group.add(box(0.78, 0.16, 0.78, 0xe53935, 0, 1.96, 0))
-    group.add(box(0.4, 0.1, 0.28, 0xc62828, 0.28, 1.9, 0.2))
+    group.add(box(0.72, 0.22, 0.7, 0xe53935, 0, 2.62, -0.02))
+    group.add(box(0.5, 0.08, 0.34, 0xc62828, 0, 2.5, 0.42))
+    group.add(box(0.18, 0.08, 0.18, 0xff8a80, 0.22, 2.74, -0.08))
   }
 }
 
@@ -99,11 +165,29 @@ export function createPet(stage: number): THREE.Group {
   const group = new THREE.Group()
   const colors = [0xffd54f, 0xbcaaa4, 0xff7043, 0xffca28, 0x7c4dff]
   const color = colors[Math.max(0, Math.min(4, stage - 1))]
-  group.add(box(0.55, 0.4, 0.7, color, 0, 0.35, 0))
-  group.add(box(0.4, 0.35, 0.4, color, 0, 0.7, 0.2))
-  group.add(facePlate('hero', 0.72, 0.42, 0.55))
-  group.add(box(0.12, 0.22, 0.12, color, -0.16, 0.12, 0.18))
-  group.add(box(0.12, 0.22, 0.12, color, 0.16, 0.12, 0.18))
+  const scale = 0.92 + Math.max(0, stage - 1) * 0.08
+  group.add(box(0.62 * scale, 0.44 * scale, 0.78 * scale, color, 0, 0.38, 0))
+  group.add(box(0.46 * scale, 0.4 * scale, 0.46 * scale, color, 0, 0.76, 0.22))
+  group.add(facePlate('pet', 0.78, 0.46, 0.62))
+  group.add(box(0.12, 0.22, 0.1, color, -0.2, 1.02, 0.16))
+  group.add(box(0.12, 0.22, 0.1, color, 0.2, 1.02, 0.16))
+  group.add(box(0.1, 0.08, 0.12, 0xffcc80, 0, 0.7, 0.46))
+  const tail = box(0.12, 0.12, 0.36, color, 0, 0.42, -0.48)
+  group.add(tail)
+  group.userData.tail = tail
+  group.add(box(0.14, 0.24, 0.14, color, -0.18, 0.12, 0.2))
+  group.add(box(0.14, 0.24, 0.14, color, 0.18, 0.12, 0.2))
+  if (stage >= 3) {
+    group.add(box(0.12, 0.28, 0.12, 0xffe0b2, -0.16, 1.02, 0.18))
+    group.add(box(0.12, 0.28, 0.12, 0xffe0b2, 0.16, 1.02, 0.18))
+  }
+  if (stage >= 4) {
+    group.add(box(0.7, 0.08, 0.18, 0xfff176, 0, 0.58, -0.28))
+  }
+  if (stage >= 5) {
+    group.add(box(0.18, 0.18, 0.18, 0xea80fc, 0, 1.12, 0.22))
+  }
+  group.userData.petStage = stage
   return group
 }
 
@@ -111,7 +195,7 @@ export function createCoin(): THREE.Group {
   const group = new THREE.Group()
   const coin = new THREE.Mesh(
     new THREE.CylinderGeometry(0.38, 0.38, 0.1, 16),
-    mat(0xffca28, { emissive: 0xffa000 }),
+    mat(0xffca28, { emissive: 0xffa000, metalness: 0.88, roughness: 0.2 }),
   )
   coin.rotation.z = Math.PI / 2
   const mark = box(0.08, 0.28, 0.12, 0xfff8e1, 0, 0, 0)
@@ -128,16 +212,16 @@ export function createCoin(): THREE.Group {
 export function createBlockyFoe(color: number, scale = 1, boss = false, face: 'enemy' | 'boss' | 'robot' | 'visor' = 'enemy'): THREE.Group {
   const group = new THREE.Group()
   const s = boss ? Math.max(scale, 1.9) : scale
-  const head = addOutline(box(0.7 * s, 0.7 * s, 0.7 * s, 0xffe0b2, 0, 1.55 * s, 0))
-  const torso = addOutline(box(0.95 * s, 0.95 * s, 0.55 * s, color, 0, 0.85 * s, 0))
-  const leftArm = box(0.3 * s, 0.85 * s, 0.3 * s, color, -0.65 * s, 0.85 * s, 0)
-  const rightArm = box(0.3 * s, 0.85 * s, 0.3 * s, color, 0.65 * s, 0.85 * s, 0)
-  const leftLeg = box(0.34 * s, 0.8 * s, 0.34 * s, 0x263238, -0.22 * s, 0.4 * s, 0)
-  const rightLeg = box(0.34 * s, 0.8 * s, 0.34 * s, 0x263238, 0.22 * s, 0.4 * s, 0)
-  group.add(head, torso, leftArm, rightArm, leftLeg, rightLeg, facePlate(boss ? 'boss' : face, 1.55 * s, 0.36 * s, s))
+  const head = addOutline(box(0.64 * s, 0.66 * s, 0.64 * s, 0xffe0b2, 0, 2.02 * s, 0))
+  const torso = addOutline(box(0.74 * s, 0.78 * s, 0.42 * s, color, 0, 1.26 * s, 0))
+  const leftArm = box(0.22 * s, 0.8 * s, 0.22 * s, color, -0.5 * s, 1.26 * s, 0)
+  const rightArm = box(0.22 * s, 0.8 * s, 0.22 * s, color, 0.5 * s, 1.26 * s, 0)
+  const leftLeg = box(0.26 * s, 0.94 * s, 0.26 * s, 0x263238, -0.17 * s, 0.5 * s, 0)
+  const rightLeg = box(0.26 * s, 0.94 * s, 0.26 * s, 0x263238, 0.17 * s, 0.5 * s, 0)
+  group.add(head, torso, leftArm, rightArm, leftLeg, rightLeg, facePlate(boss ? 'boss' : face, 2.02 * s, 0.34 * s, s))
   if (boss) {
-    group.add(box(0.42 * s, 0.22 * s, 0.42 * s, 0xffd54f, -0.72 * s, 1.28 * s, 0))
-    group.add(box(0.42 * s, 0.22 * s, 0.42 * s, 0xffd54f, 0.72 * s, 1.28 * s, 0))
+    group.add(box(0.34 * s, 0.2 * s, 0.34 * s, 0xffd54f, -0.58 * s, 1.28 * s, 0))
+    group.add(box(0.34 * s, 0.2 * s, 0.34 * s, 0xffd54f, 0.58 * s, 1.28 * s, 0))
     group.add(box(0.18 * s, 0.55 * s, 0.18 * s, 0xff1744, -0.22 * s, 2.15 * s, 0))
     group.add(box(0.18 * s, 0.55 * s, 0.18 * s, 0xff1744, 0.22 * s, 2.15 * s, 0))
     group.add(box(1.15 * s, 1.35 * s, 0.12 * s, 0x4a148c, 0, 0.95 * s, -0.38 * s))
@@ -189,18 +273,23 @@ export function createFirstPersonTool(
   return group
 }
 
-export function swingLimbs(avatar: THREE.Group, t: number, moving: boolean) {
+export function swingLimbs(avatar: THREE.Group, t: number, moving: boolean, jumping = false) {
   const limbs = avatar.userData.limbs as
-    | { leftArm: THREE.Mesh; rightArm: THREE.Mesh; leftLeg: THREE.Mesh; rightLeg: THREE.Mesh }
+    | {
+        leftArm: THREE.Mesh
+        rightArm: THREE.Mesh
+        leftLeg: THREE.Mesh
+        rightLeg: THREE.Mesh
+      }
     | undefined
   if (!limbs) return
-  const swing = moving ? Math.sin(t * 10) * 0.55 : 0
-  limbs.leftArm.rotation.x = swing
-  limbs.rightArm.rotation.x = -swing
-  limbs.leftArm.rotation.z = 0
-  limbs.rightArm.rotation.z = 0
-  limbs.leftLeg.rotation.x = -swing
-  limbs.rightLeg.rotation.x = swing
+  const swing = jumping ? 0 : moving ? Math.sin(t * 10) * 0.55 : 0
+  limbs.leftArm.rotation.x = jumping ? -0.9 : swing
+  limbs.rightArm.rotation.x = jumping ? -0.9 : -swing
+  limbs.leftArm.rotation.z = jumping ? 0.35 : 0
+  limbs.rightArm.rotation.z = jumping ? -0.35 : 0
+  limbs.leftLeg.rotation.x = jumping ? 0.55 : -swing
+  limbs.rightLeg.rotation.x = jumping ? -0.25 : swing
   avatar.rotation.x = 0
 }
 
@@ -265,7 +354,7 @@ export function createHpBar(name: string, hp: number, maxHp: number, boss: boole
   const material = new THREE.SpriteMaterial({ map: texture, depthTest: false })
   const sprite = new THREE.Sprite(material)
   sprite.scale.set(boss ? 3.2 : 2.4, boss ? 1.15 : 0.9, 1)
-  sprite.position.y = boss ? 4.4 : 2.45
+  sprite.position.y = boss ? 3.6 : 2.15
   sprite.userData.hpBar = true
   return sprite
 }

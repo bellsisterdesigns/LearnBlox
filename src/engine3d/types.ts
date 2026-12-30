@@ -70,6 +70,22 @@ export interface EngineOptions {
   onLand?: () => void
   onSpawn?: (boss: boolean) => void
   onLearn?: (id: string) => void
+  onMission?: (id: string) => void
+}
+
+export interface WorldPad {
+  kind: 'jump' | 'speed'
+  x: number
+  z: number
+  r: number
+}
+
+export interface MissionDef {
+  id: string
+  label: string
+  x: number
+  y: number
+  z: number
 }
 
 export interface EngineApi {
@@ -84,9 +100,15 @@ export interface EngineApi {
   getLocalPose: () => LocalPose
   setRemotes: (remotes: RemoteAvatarState[]) => void
   setPetSleeping: (sleeping: boolean) => void
+  setPetStage: (stage: number) => void
   setCombatPaused: (paused: boolean) => void
   setCombatHud: (hud: CombatHud | null) => void
   spawnChallenger: (hud: CombatHud) => void
+  setMission: (mission: MissionDef | null) => void
+  hideFighter: () => void
+  dropLoot: () => void
+  dash: () => void
+  getObjective: () => { x: number; z: number; label: string }
   resize: () => void
   dispose: () => void
 }

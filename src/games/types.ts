@@ -26,6 +26,17 @@ export interface GamePlayContext {
   updateScience: (updater: (prev: ScienceSave) => ScienceSave) => void
   secrets: Record<SecretWorld, string[]>
   collectSecret: (world: SecretWorld, id: string) => boolean
+  mathDays: number
+  nextMathProblem: (
+    grade: '3' | '4' | 'mix',
+    topic: 'all' | 'muldiv' | 'addsub' | 'word',
+    avoid?: string,
+    snappy?: boolean,
+  ) => { prompt: string; answer: string; choices: string[]; kind: 'integer' | 'fraction'; tip?: string }
+  recordMathAnswer: (
+    problem: { prompt: string; answer: string; choices: string[]; kind: 'integer' | 'fraction' },
+    correct: boolean,
+  ) => void
 }
 
 export interface GameDefinition {

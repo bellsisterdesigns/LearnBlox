@@ -119,6 +119,20 @@ export interface ScienceSave {
   mastery: Record<string, number>
 }
 
+export interface MathReviewFact {
+  prompt: string
+  answer: string
+  choices: string[]
+  kind: 'integer' | 'fraction'
+  due: number
+}
+
+export interface MathMastery {
+  days: string[]
+  review: MathReviewFact[]
+  hits: Record<string, number>
+}
+
 export interface SaveData {
   nickname: string
   coins: number
@@ -135,6 +149,7 @@ export interface SaveData {
   petSleeping: boolean
   petRewardedStage: number
   secrets: SecretState
+  mathMastery: MathMastery
 }
 
 export interface ShopItem {

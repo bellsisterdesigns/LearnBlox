@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { GameViewport, playWorldHit } from '../../engine3d/GameViewport'
 import type { EngineApi } from '../../engine3d/types'
-import { createAdaptive, recordAdaptive, type AdaptiveState } from '../../learn/adaptive'
 import { BlockyAvatar } from '../../components/BlockyAvatar'
 import { PetCompanion } from '../../components/PetCompanion'
 import { SecretCoins } from '../../components/SecretCoins'
@@ -64,7 +63,6 @@ export function MathRivals({ ctx }: { ctx: GamePlayContext }) {
 
 function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onBack: () => void }) {
   const [problem, setProblem] = useState<MathProblem>(() => generateProblem('mix', 'all', undefined, 1))
-  const [adaptive, setAdaptive] = useState<AdaptiveState>(() => createAdaptive())
   const [solveOpen, setSolveOpen] = useState(false)
   const [tip, setTip] = useState<string | null>(null)
   const engineRef = useRef<EngineApi | null>(null)
@@ -90,7 +88,7 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
   }, [problem, over])
 
   function nextProblem() {
-    setProblem(generateProblem('mix', 'all', problem.prompt, adaptive.tier))
+    setProblem(ctx.nextMathProblem('mix', 'all', problem.prompt, true))
     setStartedAt(Date.now())
     setSolveOpen(false)
     setTip(null)
@@ -151,13 +149,13 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
     if (over) return
     if (timer.current) window.clearTimeout(timer.current)
     if (choice !== problem.answer) {
-      setAdaptive((prev) => recordAdaptive(prev, false))
+      ctx.recordMathAnswer(problem, false)
       setTip(problem.tip ?? `The answer is ${problem.answer}.`)
       rivalShot('Miss! Rival tagged back.')
       ctx.recordStat('wrong')
       return
     }
-    setAdaptive((prev) => recordAdaptive(prev, true))
+    ctx.recordMathAnswer(problem, true)
     playWorldHit(engineRef.current, 'laser')
     setSolveOpen(false)
     const fast = Date.now() - startedAt < 4500
@@ -227,7 +225,7 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
         coins={ctx.coins}
         soundEnabled={ctx.soundEnabled}
         collectedCoins={ctx.secrets.rivals}
-        hudLeft={`${bot} · You ${playerShield} · T${adaptive.tier}`}
+        hudLeft={`${bot} · You ${playerShield} · Day ${ctx.mathDays}`}
         actionLabel="FIRE"
         combat={{ name: bot, hp: rivalShield, maxHp: 5 }}
         knockedOut={playerShield <= 0}
@@ -252,7 +250,6 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
 
 function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void }) {
   const [problem, setProblem] = useState<MathProblem>(() => generateProblem('mix', 'all', undefined, 1))
-  const [adaptive, setAdaptive] = useState<AdaptiveState>(() => createAdaptive())
   const [solveOpen, setSolveOpen] = useState(false)
   const [tip, setTip] = useState<string | null>(null)
   const engineRef = useRef<EngineApi | null>(null)
@@ -332,14 +329,14 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
     if (hq <= 0) return
     if (choice !== problem.answer) {
       ctx.playSfx('wrong')
+      ctx.recordMathAnswer(problem, false)
       setMisses((n) => n + 1)
-      setAdaptive((prev) => recordAdaptive(prev, false))
       setTip(problem.tip ?? `The answer is ${problem.answer}.`)
       setMessage('Blaster missed!')
-      setProblem(generateProblem('mix', 'all', problem.prompt, adaptive.tier))
+      setProblem(ctx.nextMathProblem('mix', 'all', problem.prompt, true))
       return
     }
-    setAdaptive((prev) => recordAdaptive(prev, true))
+    ctx.recordMathAnswer(problem, true)
     playWorldHit(engineRef.current, 'laser')
     setSolveOpen(false)
     setTip(null)
@@ -353,7 +350,7 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
       return prev.map((drone) => (drone.id === target.id ? { ...drone, hp: drone.hp - 2 } : drone))
     })
     setMessage('Main blaster hit a drone!')
-    setProblem(generateProblem('mix', 'all', problem.prompt, adaptive.tier))
+    setProblem(ctx.nextMathProblem('mix', 'all', problem.prompt, true))
   }
 
   function build(index: number, kind: TowerKind) {
@@ -376,7 +373,7 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
         coins={ctx.coins}
         soundEnabled={ctx.soundEnabled}
         collectedCoins={ctx.secrets.rivals}
-        hudLeft={`Wave ${wave} · HQ ${hq} · T${adaptive.tier}`}
+        hudLeft={`Wave ${wave} · HQ ${hq} · Day ${ctx.mathDays}`}
         actionLabel="FIRE"
         knockedOut={hq <= 0}
         onRespawn={() => {
