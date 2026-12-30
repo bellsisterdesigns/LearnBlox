@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { GameViewport, playWorldHit } from '../../engine3d/GameViewport'
+import type { EngineApi } from '../../engine3d/types'
+import { createAdaptive, recordAdaptive, type AdaptiveState } from '../../learn/adaptive'
 import { BlockyAvatar } from '../../components/BlockyAvatar'
 import { PetCompanion } from '../../components/PetCompanion'
 import { SecretCoins } from '../../components/SecretCoins'
@@ -60,7 +63,11 @@ export function MathRivals({ ctx }: { ctx: GamePlayContext }) {
 }
 
 function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onBack: () => void }) {
-  const [problem, setProblem] = useState<MathProblem>(() => generateProblem('mix', 'all'))
+  const [problem, setProblem] = useState<MathProblem>(() => generateProblem('mix', 'all', undefined, 1))
+  const [adaptive, setAdaptive] = useState<AdaptiveState>(() => createAdaptive())
+  const [solveOpen, setSolveOpen] = useState(false)
+  const [tip, setTip] = useState<string | null>(null)
+  const engineRef = useRef<EngineApi | null>(null)
   const [playerShield, setPlayerShield] = useState(5)
   const [rivalShield, setRivalShield] = useState(5)
   const [playerRounds, setPlayerRounds] = useState(0)
@@ -83,8 +90,10 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
   }, [problem, over])
 
   function nextProblem() {
-    setProblem(generateProblem('mix', 'all'))
+    setProblem(generateProblem('mix', 'all', problem.prompt, adaptive.tier))
     setStartedAt(Date.now())
+    setSolveOpen(false)
+    setTip(null)
     setLocked(false)
   }
 
@@ -94,7 +103,7 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
     setBeam(message)
     setPlayerShield((hp) => {
       const next = hp - 1
-      if (next <= 0) finishRound(false)
+      if (next <= 0) ctx.playSfx('ko')
       return Math.max(0, next)
     })
     nextProblem()
@@ -142,10 +151,15 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
     if (over) return
     if (timer.current) window.clearTimeout(timer.current)
     if (choice !== problem.answer) {
+      setAdaptive((prev) => recordAdaptive(prev, false))
+      setTip(problem.tip ?? `The answer is ${problem.answer}.`)
       rivalShot('Miss! Rival tagged back.')
       ctx.recordStat('wrong')
       return
     }
+    setAdaptive((prev) => recordAdaptive(prev, true))
+    playWorldHit(engineRef.current, 'laser')
+    setSolveOpen(false)
     const fast = Date.now() - startedAt < 4500
     const hyperReady = hyper + 1 >= 3
     const dmg = hyperReady ? 3 : fast ? 2 : 1
@@ -205,12 +219,42 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
       ) : (
         <QuestionPad problem={problem} onPick={shoot} testId="duel" />
       )}
+      <GameViewport
+        worldId="rivals"
+        avatar={ctx.avatar}
+        petStage={ctx.petStage}
+        petSleeping={ctx.petSleeping}
+        coins={ctx.coins}
+        soundEnabled={ctx.soundEnabled}
+        collectedCoins={ctx.secrets.rivals}
+        hudLeft={`${bot} · You ${playerShield} · T${adaptive.tier}`}
+        actionLabel="FIRE"
+        knockedOut={playerShield <= 0}
+        onRespawn={() => {
+          setPlayerShield(5)
+          setSolveOpen(false)
+          nextProblem()
+        }}
+        solve={solveOpen && !over && playerShield > 0 ? { prompt: problem.prompt, choices: problem.choices, tip } : null}
+        onExit={ctx.onExitToHub}
+        onToggleSound={() => undefined}
+        onCollectCoin={(id) => {
+          if (ctx.collectSecret('rivals', id)) ctx.playSfx('coin')
+        }}
+        onAction={() => setSolveOpen(true)}
+        onSolve={shoot}
+        engineRef={engineRef}
+      />
     </>
   )
 }
 
 function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void }) {
-  const [problem, setProblem] = useState<MathProblem>(() => generateProblem('mix', 'all'))
+  const [problem, setProblem] = useState<MathProblem>(() => generateProblem('mix', 'all', undefined, 1))
+  const [adaptive, setAdaptive] = useState<AdaptiveState>(() => createAdaptive())
+  const [solveOpen, setSolveOpen] = useState(false)
+  const [tip, setTip] = useState<string | null>(null)
+  const engineRef = useRef<EngineApi | null>(null)
   const [wave, setWave] = useState(1)
   const [hq, setHq] = useState(5)
   const [credits, setCredits] = useState(6)
@@ -288,10 +332,16 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
     if (choice !== problem.answer) {
       ctx.playSfx('wrong')
       setMisses((n) => n + 1)
+      setAdaptive((prev) => recordAdaptive(prev, false))
+      setTip(problem.tip ?? `The answer is ${problem.answer}.`)
       setMessage('Blaster missed!')
-      setProblem(generateProblem('mix', 'all'))
+      setProblem(generateProblem('mix', 'all', problem.prompt, adaptive.tier))
       return
     }
+    setAdaptive((prev) => recordAdaptive(prev, true))
+    playWorldHit(engineRef.current, 'laser')
+    setSolveOpen(false)
+    setTip(null)
     ctx.playSfx('punch')
     ctx.addCoins(8)
     ctx.reportQuest('punch')
@@ -302,7 +352,7 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
       return prev.map((drone) => (drone.id === target.id ? { ...drone, hp: drone.hp - 2 } : drone))
     })
     setMessage('Main blaster hit a drone!')
-    setProblem(generateProblem('mix', 'all'))
+    setProblem(generateProblem('mix', 'all', problem.prompt, adaptive.tier))
   }
 
   function build(index: number, kind: TowerKind) {
@@ -317,7 +367,45 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
 
   return (
     <>
-      <section className="neon-arena defense" data-testid="defense-arena">
+      <GameViewport
+        worldId="rivals"
+        avatar={ctx.avatar}
+        petStage={ctx.petStage}
+        petSleeping={ctx.petSleeping}
+        coins={ctx.coins}
+        soundEnabled={ctx.soundEnabled}
+        collectedCoins={ctx.secrets.rivals}
+        hudLeft={`Wave ${wave} · HQ ${hq} · T${adaptive.tier}`}
+        actionLabel="FIRE"
+        knockedOut={hq <= 0}
+        onRespawn={() => {
+          setHq(5)
+          setSolveOpen(false)
+          setMessage('Defend the neon HQ!')
+        }}
+        extraActions={[
+          { id: 'laser', label: 'TURRET' },
+          { id: 'freeze', label: 'FREEZE' },
+          { id: 'pulse', label: 'PULSE' },
+        ]}
+        solve={solveOpen ? { prompt: problem.prompt, choices: problem.choices, tip } : null}
+        onExit={ctx.onExitToHub}
+        onToggleSound={() => undefined}
+        onCollectCoin={(id) => {
+          if (ctx.collectSecret('rivals', id)) ctx.playSfx('coin')
+        }}
+        onAction={(_target, extra) => {
+          if (extra === 'laser' || extra === 'freeze' || extra === 'pulse') {
+            const empty = pads.findIndex((pad) => !pad)
+            if (empty >= 0) build(empty, extra)
+            return
+          }
+          setSolveOpen(true)
+        }}
+        onSolve={shoot}
+        engineRef={engineRef}
+      />
+      <section className="neon-arena defense" data-testid="defense-arena" hidden>
         <NeonArenaBackdrop />
         <SecretCoins
           world="rivals"

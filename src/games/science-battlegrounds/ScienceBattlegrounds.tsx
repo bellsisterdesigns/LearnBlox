@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { GameViewport, playWorldHit } from '../../engine3d/GameViewport'
+import type { EngineApi } from '../../engine3d/types'
+import { createAdaptive, pickByTier, recordAdaptive, type AdaptiveState } from '../../learn/adaptive'
 import { BlockyAvatar } from '../../components/BlockyAvatar'
 import { PetCompanion } from '../../components/PetCompanion'
 import { SecretCoins } from '../../components/SecretCoins'
@@ -26,6 +29,9 @@ export function ScienceBattlegrounds({ ctx }: { ctx: GamePlayContext }) {
   const [misses, setMisses] = useState(0)
   const [perfect, setPerfect] = useState(false)
   const [shake, setShake] = useState(false)
+  const [adaptive, setAdaptive] = useState<AdaptiveState>(() => createAdaptive())
+  const [tip, setTip] = useState<string | null>(null)
+  const engineRef = useRef<EngineApi | null>(null)
 
   const bank = useMemo(() => questionsFor(fighter.topic), [fighter.topic])
   const rivalMax = 8 + Math.floor((ctx.science.gauntlet - 1) / 2) + (ctx.science.gauntlet % 5 === 0 ? 4 : 0)
@@ -46,7 +52,7 @@ export function ScienceBattlegrounds({ ctx }: { ctx: GamePlayContext }) {
   function chooseMove(kind: MoveKind) {
     if (kind === 'ultimate' && meter < 100) return
     setMove(kind)
-    setQuestion(pickScience(bank, ctx.science.gauntlet))
+    setQuestion(adaptive.tier <= 2 ? pickByTier(bank, adaptive.tier) : pickScience(bank, ctx.science.gauntlet))
     setFact(null)
     setWhiff(false)
     setPhase('question')
@@ -57,6 +63,8 @@ export function ScienceBattlegrounds({ ctx }: { ctx: GamePlayContext }) {
     if (choice !== question.answer) {
       ctx.playSfx('wrong')
       ctx.recordStat('wrong')
+      setAdaptive((prev) => recordAdaptive(prev, false))
+      setTip(question.fact)
       setWhiff(true)
       setMisses((n) => n + 1)
       setFact(`WHIFF! ${question.fact}`)
@@ -71,6 +79,9 @@ export function ScienceBattlegrounds({ ctx }: { ctx: GamePlayContext }) {
       return
     }
 
+    setAdaptive((prev) => recordAdaptive(prev, true))
+    setTip(null)
+    playWorldHit(engineRef.current, move === 'ultimate' || rivalHp <= 4 ? 'finisher' : 'punch')
     ctx.playSfx('punch')
     ctx.recordStat('correct')
     ctx.reportQuest('punch')
@@ -110,7 +121,7 @@ export function ScienceBattlegrounds({ ctx }: { ctx: GamePlayContext }) {
 
   return (
     <div className={`world-game science-bg ${shake ? 'shake' : ''}`} data-testid="science-battlegrounds">
-      <div className="game-toolbar">
+      <div className="game-toolbar" hidden={phase !== 'select'}>
         <button className="chunk-btn ghost" type="button" onClick={ctx.onExitToHub}>
           Hub
         </button>
@@ -140,7 +151,43 @@ export function ScienceBattlegrounds({ ctx }: { ctx: GamePlayContext }) {
         </section>
       ) : (
         <>
-          <section className={`bg-arena ${meter >= 100 ? 'awakened' : ''}`} data-testid="science-arena">
+          <GameViewport
+            worldId="science"
+            avatar={ctx.avatar}
+            petStage={ctx.petStage}
+            petSleeping={ctx.petSleeping}
+            coins={ctx.coins}
+            soundEnabled={ctx.soundEnabled}
+            collectedCoins={ctx.secrets.science}
+            hudLeft={`${fighter.name} · HP ${playerHp} · T${adaptive.tier}`}
+            actionLabel="STRIKE"
+            knockedOut={playerHp <= 0}
+            onRespawn={() => {
+              setPlayerHp(8)
+              setBlocking(false)
+              setQuestion(null)
+              setFact(null)
+              setPhase('fight')
+            }}
+            extraActions={[
+              { id: 'special', label: 'SPEC' },
+              { id: 'block', label: 'BLOCK' },
+              { id: 'ultimate', label: 'ULT' },
+            ]}
+            solve={phase === 'question' && question ? { prompt: question.prompt, choices: question.choices, tip } : null}
+            onExit={ctx.onExitToHub}
+            onToggleSound={() => undefined}
+            onCollectCoin={(id) => {
+              if (ctx.collectSecret('science', id)) ctx.playSfx('coin')
+            }}
+            onAction={(_target, extra) => {
+              const kind = extra === 'special' || extra === 'block' || extra === 'ultimate' ? extra : 'strike'
+              chooseMove(kind)
+            }}
+            onSolve={answer}
+            engineRef={engineRef}
+          />
+          <section className={`bg-arena ${meter >= 100 ? 'awakened' : ''}`} data-testid="science-arena" hidden>
             <ScienceStageBackdrop awakening={meter >= 100} />
             <SecretCoins
               world="science"
@@ -217,9 +264,9 @@ export function ScienceBattlegrounds({ ctx }: { ctx: GamePlayContext }) {
             </section>
           ) : null}
 
-          {phase === 'over' ? (
+          {phase === 'over' && rivalHp <= 0 ? (
             <section className="math-panel">
-              <h2>{rivalHp <= 0 ? 'Victory!' : 'Rematch time!'}</h2>
+              <h2>Victory!</h2>
               <button className="chunk-btn play huge" type="button" onClick={startFight}>
                 Next Challenger
               </button>

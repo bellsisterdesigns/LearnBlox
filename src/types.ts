@@ -11,8 +11,10 @@ export type SfxName =
   | 'claim'
   | 'powerup'
   | 'evolve'
+  | 'emote'
+  | 'respawn'
 
-export type ShopCategory = 'hats' | 'gloves' | 'outfits' | 'effects'
+export type ShopCategory = 'hats' | 'gloves' | 'outfits' | 'effects' | 'emotes'
 
 export interface AvatarLoadout {
   hat: string
@@ -26,6 +28,7 @@ export interface UnlockedGear {
   gloves: string[]
   outfits: string[]
   effects: string[]
+  emotes: string[]
 }
 
 export interface PlayerStats {

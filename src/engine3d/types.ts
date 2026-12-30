@@ -1,0 +1,77 @@
+import type { AvatarLoadout } from '../types'
+
+export type WorldId = 'math' | 'history' | 'rocket' | 'rivals' | 'science'
+export type CameraMode = 'first' | 'third'
+export type HitFx = 'punch' | 'laser' | 'mine' | 'finisher' | 'portal'
+export type EmoteId = 'wave' | 'dance' | 'backflip' | 'flex' | 'spin'
+
+export interface LocalPose {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  walking: boolean
+  jumping: boolean
+  action: string
+}
+
+export interface RemoteAvatarState {
+  id: string
+  nickname: string
+  avatar: AvatarLoadout
+  x: number
+  y: number
+  z: number
+  yaw: number
+  walking: boolean
+  jumping: boolean
+  action: string
+}
+
+export interface Collider {
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+  minZ: number
+  maxZ: number
+}
+
+export interface WorldTarget {
+  id: string
+  label: string
+  kind: string
+  x: number
+  y: number
+  z: number
+  radius: number
+}
+
+export interface EngineOptions {
+  canvas: HTMLCanvasElement
+  worldId: WorldId
+  avatar: AvatarLoadout
+  petStage: number
+  petSleeping: boolean
+  collectedCoins: string[]
+  eraId?: string
+  planetId?: string
+  rocketPower?: number
+  onCoin: (id: string) => void
+}
+
+export interface EngineApi {
+  setCameraMode: (mode: CameraMode) => void
+  setMove: (x: number, y: number) => void
+  look: (dx: number, dy: number) => void
+  jump: () => void
+  getNearbyTarget: () => WorldTarget | null
+  playHit: (fx: HitFx) => void
+  playEmote: (id: EmoteId) => void
+  respawn: () => void
+  getLocalPose: () => LocalPose
+  setRemotes: (remotes: RemoteAvatarState[]) => void
+  setPetSleeping: (sleeping: boolean) => void
+  resize: () => void
+  dispose: () => void
+}

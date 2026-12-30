@@ -5,12 +5,15 @@ import '@fontsource/nunito/700.css'
 import '@fontsource/nunito/800.css'
 import App from './App'
 import './index.css'
+import { MultiplayerProvider } from './multiplayer/MultiplayerContext'
 import { AppStateProvider } from './state/AppState'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppStateProvider>
-      <App />
+      <MultiplayerProvider>
+        <App />
+      </MultiplayerProvider>
     </AppStateProvider>
   </StrictMode>,
 )

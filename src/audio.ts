@@ -111,6 +111,14 @@ export function playSfx(name: SfxName, enabled: boolean): void {
       tone(ac, 554, t + 0.1, 0.1, 'square', 0.07)
       tone(ac, 659, t + 0.2, 0.18, 'square', 0.09)
       break
+    case 'emote':
+      tone(ac, 620, t, 0.08, 'triangle', 0.07)
+      tone(ac, 880, t + 0.08, 0.12, 'square', 0.06)
+      break
+    case 'respawn':
+      tone(ac, 520, t, 0.08, 'square', 0.07, 260)
+      tone(ac, 780, t + 0.08, 0.14, 'triangle', 0.08)
+      break
   }
 }
 

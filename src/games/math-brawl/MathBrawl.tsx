@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { GameViewport, playWorldHit } from '../../engine3d/GameViewport'
+import type { EngineApi } from '../../engine3d/types'
+import { createAdaptive, recordAdaptive, type AdaptiveState } from '../../learn/adaptive'
 import { PERFECT_ROUND_REWARD } from '../../progress'
 import type { GamePlayContext } from '../types'
 import { BattleArena, type EnemyPose, type HeroPose } from './BattleArena'
@@ -13,7 +16,7 @@ const SUPER_IMPACTS: Record<string, string> = {
   'rainbow-smash': 'RAINBOW KO!',
 }
 
-type Phase = 'start' | 'play' | 'busy' | 'pause' | 'complete'
+type Phase = 'start' | 'play' | 'busy' | 'pause' | 'ko' | 'complete'
 
 export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
   const [grade, setGrade] = useState<GradeMode>('mix')
@@ -23,7 +26,13 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
   const [hearts, setHearts] = useState(5)
   const [combo, setCombo] = useState(0)
   const [enemyHp, setEnemyHp] = useState(() => enemyForWave(1).maxHp)
-  const [problem, setProblem] = useState<MathProblem>(() => generateProblem('mix', 'all'))
+  const [problem, setProblem] = useState<MathProblem>(() => generateProblem('mix', 'all', undefined, 1))
+  const [adaptive, setAdaptive] = useState<AdaptiveState>(() => createAdaptive())
+  const [solveOpen, setSolveOpen] = useState(false)
+  const [tip, setTip] = useState<string | null>(null)
+  const engineRef = useRef<EngineApi | null>(null)
+  const tierRef = useRef(1)
+  tierRef.current = adaptive.tier
   const [heroPose, setHeroPose] = useState<HeroPose>('idle')
   const [enemyPose, setEnemyPose] = useState<EnemyPose>('idle')
   const [impact, setImpact] = useState<string | null>(null)
@@ -60,9 +69,10 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
   }
 
   function nextProblem() {
-    setProblem(generateProblem(grade, topic, problem.prompt))
+    setProblem(generateProblem(grade, topic, problem.prompt, tierRef.current))
     setTyped('')
     setFlashAnswer(null)
+    setTip(null)
   }
 
   function startBattle() {
@@ -84,7 +94,9 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
     setFirstKoDrop(true)
     setHeroPose('idle')
     setEnemyPose('idle')
-    setProblem(generateProblem(grade, topic, problem.prompt))
+    setAdaptive(createAdaptive())
+    setProblem(generateProblem(grade, topic, problem.prompt, 1))
+    setSolveOpen(false)
     setPhase('play')
     ctx.recordStat('gamesPlayed')
   }
@@ -118,7 +130,10 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
     const correct = answersMatch(raw, problem.answer)
     setPhase('busy')
 
+    setAdaptive((prev) => recordAdaptive(prev, correct))
     if (correct) {
+      playWorldHit(engineRef.current, 'punch')
+      setSolveOpen(false)
       const nextCombo = combo + 1
       const nextStreak = hitStreak + 1
       const superReady = nextCombo >= 3
@@ -211,6 +226,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
     setHearts(nextHearts)
     setHeroPose('hurt')
     setFlashAnswer(blocked ? `Shield blocked the bonk! Answer: ${problem.answer}` : problem.answer)
+    setTip(problem.tip ?? `The answer is ${problem.answer}.`)
     setShaking(true)
     ctx.playSfx(blocked ? 'powerup' : 'wrong')
     ctx.recordStat('wrong')
@@ -220,8 +236,8 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
       setShaking(false)
       if (nextHearts <= 0) {
         ctx.recordStat('bestWave', Math.max(0, wave - 1) || wave)
-        ctx.playSfx('fanfare')
-        setPhase('complete')
+        ctx.playSfx('ko')
+        setPhase('ko')
       } else {
         nextProblem()
         setPhase('play')
@@ -244,8 +260,40 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
   }
 
   return (
-    <div className="math-brawl" data-testid="math-brawl">
-      <div className="game-toolbar">
+    <div className="math-brawl play-3d" data-testid="math-brawl">
+      {phase === 'play' || phase === 'busy' || phase === 'ko' ? (
+        <GameViewport
+          worldId="math"
+          avatar={ctx.avatar}
+          petStage={ctx.petStage}
+          petSleeping={ctx.petSleeping}
+          coins={ctx.coins}
+          soundEnabled={ctx.soundEnabled}
+          collectedCoins={ctx.secrets.math}
+          hudLeft={`Wave ${wave} · ♥ ${hearts} · T${adaptive.tier}`}
+          actionLabel="PUNCH"
+          knockedOut={phase === 'ko' || hearts <= 0}
+          onRespawn={() => {
+            setHearts(5)
+            setCombo(0)
+            setSolveOpen(false)
+            nextProblem()
+            setPhase('play')
+          }}
+          solve={solveOpen && phase === 'play' ? { prompt: problem.prompt, choices: problem.choices, tip } : null}
+          onExit={ctx.onExitToHub}
+          onToggleSound={() => undefined}
+          onCollectCoin={(id) => {
+            if (ctx.collectSecret('math', id)) ctx.playSfx('coin')
+          }}
+          onAction={() => {
+            if (phase === 'play') setSolveOpen(true)
+          }}
+          onSolve={(choice) => submitAnswer(choice)}
+          engineRef={engineRef}
+        />
+      ) : null}
+      <div className="game-toolbar" hidden={phase === 'play' || phase === 'busy' || phase === 'ko'}>
         <button className="chunk-btn ghost" type="button" onClick={ctx.onExitToHub}>
           Hub
         </button>
@@ -261,6 +309,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
         </button>
       </div>
 
+      {phase === 'play' || phase === 'busy' || phase === 'ko' ? null : (
       <BattleArena
         avatar={ctx.avatar}
         enemy={enemy}
@@ -289,8 +338,10 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
         ].filter(Boolean)}
         powerBanner={powerBanner}
       />
+      )}
       {perfect ? <p className="perfect-banner" data-testid="perfect-round">PERFECT ROUND! +30 Coins</p> : null}
 
+      {phase === 'play' || phase === 'busy' || phase === 'ko' ? null : (
       <section className="math-panel">
         <div className="math-panel-head">
           <span>Solve to Punch!</span>
@@ -333,7 +384,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
                 className="chunk-btn choice"
                 type="button"
                 data-testid="answer-choice"
-                disabled={phase !== 'play'}
+                disabled={false}
                 onClick={() => submitAnswer(choice)}
               >
                 {choice}
@@ -342,6 +393,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           </div>
         )}
       </section>
+      )}
 
       {phase === 'start' || phase === 'pause' ? (
         <div className="overlay" data-testid="brawl-overlay">

@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { BlockyAvatar } from '../../components/BlockyAvatar'
 import { PetCompanion } from '../../components/PetCompanion'
 import { SecretCoins } from '../../components/SecretCoins'
 import { EraBackdrop, TimePortal } from '../../components/WorldScenes'
+import { GameViewport, playWorldHit } from '../../engine3d/GameViewport'
+import type { EngineApi } from '../../engine3d/types'
+import { createAdaptive, pickByTier, recordAdaptive, type AdaptiveState } from '../../learn/adaptive'
 import { PERFECT_ROUND_REWARD } from '../../progress'
 import type { GamePlayContext } from '../types'
 import { DETECTIVE_CASES, ERAS, type HistoryQuestion } from './data'
@@ -13,7 +16,7 @@ export function HistoryQuest({ ctx }: { ctx: GamePlayContext }) {
   const [mode, setMode] = useState<Mode>('eras')
   const era = ERAS.find((item) => item.id === ctx.history.currentEra) ?? ERAS[0]
   const [charge, setCharge] = useState(0)
-  const [question, setQuestion] = useState<HistoryQuestion>(() => pickQuestion(era.questions))
+  const [question, setQuestion] = useState<HistoryQuestion>(() => era.questions[0])
   const [fact, setFact] = useState<string | null>(null)
   const [misses, setMisses] = useState(0)
   const [perfect, setPerfect] = useState(false)
@@ -22,22 +25,32 @@ export function HistoryQuest({ ctx }: { ctx: GamePlayContext }) {
   const caseSave = ctx.history.detective[detective.id] ?? { clues: 0, solved: false }
   const [clueFact, setClueFact] = useState<string | null>(null)
   const [deduceMiss, setDeduceMiss] = useState(false)
+  const [adaptive, setAdaptive] = useState<AdaptiveState>(() => createAdaptive())
+  const [solveOpen, setSolveOpen] = useState(false)
+  const [tip, setTip] = useState<string | null>(null)
+  const engineRef = useRef<EngineApi | null>(null)
 
   const unlocked = ctx.history.unlockedEras
 
   function pickQuestion(bank: HistoryQuestion[]) {
-    if (Math.random() < 0.28) return yearQuestion()
-    return bank[Math.floor(Math.random() * bank.length)]
+    if (adaptive.tier >= 4 && Math.random() < 0.28) return yearQuestion()
+    return pickByTier(bank, adaptive.tier)
   }
 
   function answerEra(choice: string) {
-    if (choice !== question.answer) {
+    const correct = choice === question.answer
+    setAdaptive((prev) => recordAdaptive(prev, correct))
+    if (!correct) {
       ctx.playSfx('wrong')
       ctx.recordStat('wrong')
       setMisses((n) => n + 1)
       setFact(`Not quite. ${question.fact}`)
+      setTip(question.fact)
       return
     }
+    playWorldHit(engineRef.current, 'portal')
+    setSolveOpen(false)
+    setTip(null)
     ctx.playSfx('coin')
     ctx.addCoins(12)
     ctx.recordStat('correct')
@@ -77,8 +90,18 @@ export function HistoryQuest({ ctx }: { ctx: GamePlayContext }) {
     if (choice !== clue.question.answer) {
       ctx.playSfx('wrong')
       setDeduceMiss(true)
+      setAdaptive((prev) => recordAdaptive(prev, false))
+      setTip(clue.question.fact)
       setClueFact(`Keep looking! ${clue.question.fact}`)
       return
+    }
+    setAdaptive((prev) => recordAdaptive(prev, choice === (detective.clues[caseSave.clues]?.question.answer ?? '')))
+    if (choice !== detective.clues[caseSave.clues]?.question.answer) {
+      setTip(detective.clues[caseSave.clues]?.question.fact ?? null)
+    } else {
+      setSolveOpen(false)
+      setTip(null)
+      playWorldHit(engineRef.current, 'portal')
     }
     ctx.playSfx('coin')
     ctx.addCoins(10)
@@ -116,8 +139,41 @@ export function HistoryQuest({ ctx }: { ctx: GamePlayContext }) {
   const currentClue = detective.clues[caseSave.clues]
   const relicList = useMemo(() => ctx.history.relics, [ctx.history.relics])
 
+  const activePrompt = mode === 'detective' && currentClue && caseSave.clues < 3 ? currentClue.question : question
+  const activeChoices = mode === 'detective' && caseSave.clues >= 3 && !caseSave.solved ? detective.choices : activePrompt.choices
+
   return (
-    <div className="world-game history-quest" data-testid="history-quest">
+    <div className="world-game history-quest play-3d" data-testid="history-quest">
+      <GameViewport
+        worldId="history"
+        avatar={ctx.avatar}
+        petStage={ctx.petStage}
+        petSleeping={ctx.petSleeping}
+        coins={ctx.coins}
+        soundEnabled={ctx.soundEnabled}
+        collectedCoins={ctx.secrets.history}
+        hudLeft={`${era.name} · Loop ${ctx.history.prestige} · T${adaptive.tier}`}
+        actionLabel="INSPECT"
+        extraActions={[{ id: 'detective', label: mode === 'detective' ? 'ERAS' : 'CASE' }]}
+        eraId={era.id}
+        solve={solveOpen ? { prompt: mode === 'detective' && caseSave.clues >= 3 ? 'Final deduction?' : activePrompt.prompt, choices: activeChoices, tip } : null}
+        onExit={ctx.onExitToHub}
+        onToggleSound={() => undefined}
+        onCollectCoin={(id) => {
+          if (ctx.collectSecret('history', id)) ctx.playSfx('coin')
+        }}
+        onAction={(_target, extra) => {
+          if (extra === 'detective') setMode((m) => (m === 'detective' ? 'eras' : 'detective'))
+          else setSolveOpen(true)
+        }}
+        onSolve={(choice) => {
+          if (mode === 'detective' && caseSave.clues >= 3 && !caseSave.solved) deduce(choice)
+          else if (mode === 'detective') answerClue(choice)
+          else answerEra(choice)
+        }}
+        engineRef={engineRef}
+      />
+      <div hidden>
       <div className="game-toolbar">
         <button className="chunk-btn ghost" type="button" onClick={ctx.onExitToHub}>
           Hub
@@ -301,6 +357,7 @@ export function HistoryQuest({ ctx }: { ctx: GamePlayContext }) {
           )}
         </section>
       )}
+      </div>
     </div>
   )
 }
