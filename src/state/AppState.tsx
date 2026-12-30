@@ -1,0 +1,300 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+import { playSfx as emitSfx, unlockAudio } from '../audio'
+import {
+  applyEarn,
+  applyQuestEvent,
+  coinMultiplier,
+  DAILY_QUESTS,
+  localDateKey,
+  petFromLifetime,
+  SECRET_COIN_REWARD,
+  streakRewardFor,
+  syncCalendar,
+} from '../progress'
+import { findItem } from '../shopCatalog'
+import { loadSave, persistSave } from '../storage'
+import type {
+  AvatarLoadout,
+  DailyQuestId,
+  HistorySave,
+  QuestEvent,
+  RivalsSave,
+  RocketSave,
+  ScienceSave,
+  SaveData,
+  SecretWorld,
+  ShopCategory,
+  SfxName,
+  StatKey,
+} from '../types'
+
+interface AppStateValue extends SaveData {
+  pet: ReturnType<typeof petFromLifetime>
+  setNickname: (nickname: string) => void
+  addCoins: (amount: number) => void
+  toggleSound: () => void
+  playSfx: (name: SfxName) => void
+  recordStat: (key: StatKey, amount?: number) => void
+  buyOrEquip: (category: ShopCategory, id: string) => 'equipped' | 'bought' | 'broke'
+  equip: (category: ShopCategory, id: string) => void
+  reportQuest: (event: QuestEvent, amount?: number) => void
+  claimQuest: (id: DailyQuestId) => boolean
+  claimStreak: () => boolean
+  updateHistory: (updater: (prev: HistorySave) => HistorySave) => void
+  updateRocket: (updater: (prev: RocketSave) => RocketSave) => void
+  updateRivals: (updater: (prev: RivalsSave) => RivalsSave) => void
+  updateScience: (updater: (prev: ScienceSave) => ScienceSave) => void
+  setPetSleeping: (sleeping: boolean) => void
+  collectSecret: (world: SecretWorld, id: string) => boolean
+  weekendMultiplier: number
+  evolutionEvent: { stage: number; name: string; bonus: number } | null
+  clearEvolutionEvent: () => void
+}
+
+const AppStateContext = createContext<AppStateValue | null>(null)
+
+const CATEGORY_TO_AVATAR: Record<ShopCategory, keyof AvatarLoadout> = {
+  hats: 'hat',
+  gloves: 'gloves',
+  outfits: 'outfit',
+  effects: 'effect',
+}
+
+export function AppStateProvider({ children }: { children: ReactNode }) {
+  const [save, setSave] = useState<SaveData>(() => loadSave())
+  const [evolutionEvent, setEvolutionEvent] = useState<{ stage: number; name: string; bonus: number } | null>(null)
+
+  useEffect(() => {
+    persistSave(save)
+  }, [save])
+
+  useEffect(() => {
+    const tick = () => setSave((prev) => syncCalendar(prev))
+    const id = window.setInterval(tick, 60_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const playSfx = useCallback(
+    (name: SfxName) => {
+      emitSfx(name, save.soundEnabled)
+    },
+    [save.soundEnabled],
+  )
+
+  const setNickname = useCallback((nickname: string) => {
+    const next = nickname.trim().slice(0, 16) || 'BloxKid'
+    setSave((prev) => ({ ...prev, nickname: next }))
+  }, [])
+
+  const addCoins = useCallback((amount: number) => {
+    if (amount === 0) return
+    setSave((prev) => {
+      if (amount < 0) {
+        return { ...prev, coins: Math.max(0, prev.coins + amount) }
+      }
+      const earned = applyEarn(prev, amount)
+      if (earned.evolution) setEvolutionEvent(earned.evolution)
+      return earned.next
+    })
+  }, [])
+
+  const toggleSound = useCallback(() => {
+    unlockAudio()
+    setSave((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
+  }, [])
+
+  const recordStat = useCallback((key: StatKey, amount = 1) => {
+    setSave((prev) => {
+      if (key === 'bestWave') {
+        return { ...prev, stats: { ...prev.stats, bestWave: Math.max(prev.stats.bestWave, amount) } }
+      }
+      return { ...prev, stats: { ...prev.stats, [key]: prev.stats[key] + amount } }
+    })
+  }, [])
+
+  const reportQuest = useCallback((event: QuestEvent, amount = 1) => {
+    setSave((prev) => {
+      const synced = syncCalendar(prev)
+      return { ...synced, daily: applyQuestEvent(synced.daily, event, amount) }
+    })
+  }, [])
+
+  const claimQuest = useCallback((id: DailyQuestId) => {
+    let claimed = false
+    setSave((prev) => {
+      const synced = syncCalendar(prev)
+      const quest = DAILY_QUESTS.find((item) => item.id === id)
+      const progress = synced.daily.quests[id]
+      if (!quest || progress.claimed || progress.progress < quest.goal) return synced
+      claimed = true
+      const earned = applyEarn(synced, quest.reward)
+      if (earned.evolution) setEvolutionEvent(earned.evolution)
+      return {
+        ...earned.next,
+        daily: {
+          ...synced.daily,
+          quests: { ...synced.daily.quests, [id]: { ...progress, claimed: true } },
+        },
+      }
+    })
+    return claimed
+  }, [])
+
+  const claimStreak = useCallback(() => {
+    let claimed = false
+    setSave((prev) => {
+      const synced = syncCalendar(prev)
+      const today = localDateKey()
+      if (synced.streak.lastClaimDate === today) return synced
+      claimed = true
+      const earned = applyEarn(synced, streakRewardFor(synced.streak.count))
+      if (earned.evolution) setEvolutionEvent(earned.evolution)
+      return {
+        ...earned.next,
+        streak: { ...synced.streak, lastClaimDate: today },
+      }
+    })
+    return claimed
+  }, [])
+
+  const updateHistory = useCallback((updater: (prev: HistorySave) => HistorySave) => {
+    setSave((prev) => ({ ...prev, history: updater(prev.history) }))
+  }, [])
+
+  const updateRocket = useCallback((updater: (prev: RocketSave) => RocketSave) => {
+    setSave((prev) => ({ ...prev, rocket: updater(prev.rocket) }))
+  }, [])
+
+  const updateRivals = useCallback((updater: (prev: RivalsSave) => RivalsSave) => {
+    setSave((prev) => ({ ...prev, rivals: updater(prev.rivals) }))
+  }, [])
+
+  const updateScience = useCallback((updater: (prev: ScienceSave) => ScienceSave) => {
+    setSave((prev) => ({ ...prev, science: updater(prev.science) }))
+  }, [])
+
+  const setPetSleeping = useCallback((sleeping: boolean) => {
+    setSave((prev) => ({ ...prev, petSleeping: sleeping }))
+  }, [])
+
+  const collectSecret = useCallback((world: SecretWorld, id: string) => {
+    let collected = false
+    setSave((prev) => {
+      const synced = syncCalendar(prev)
+      if (synced.secrets[world].includes(id)) return synced
+      collected = true
+      const earned = applyEarn(synced, SECRET_COIN_REWARD)
+      if (earned.evolution) setEvolutionEvent(earned.evolution)
+      return {
+        ...earned.next,
+        secrets: { ...synced.secrets, [world]: [...synced.secrets[world], id] },
+      }
+    })
+    return collected
+  }, [])
+
+  const clearEvolutionEvent = useCallback(() => setEvolutionEvent(null), [])
+
+  const equip = useCallback((category: ShopCategory, id: string) => {
+    const slot = CATEGORY_TO_AVATAR[category]
+    setSave((prev) => {
+      if (!prev.unlocked[category].includes(id)) return prev
+      return { ...prev, avatar: { ...prev.avatar, [slot]: id } }
+    })
+  }, [])
+
+  const buyOrEquip = useCallback(
+    (category: ShopCategory, id: string): 'equipped' | 'bought' | 'broke' => {
+      const item = findItem(id)
+      if (!item) return 'broke'
+      let result: 'equipped' | 'bought' | 'broke' = 'broke'
+      setSave((prev) => {
+        const owned = prev.unlocked[category].includes(id)
+        const slot = CATEGORY_TO_AVATAR[category]
+        if (owned) {
+          result = 'equipped'
+          return { ...prev, avatar: { ...prev.avatar, [slot]: id } }
+        }
+        if (prev.coins < item.price) {
+          result = 'broke'
+          return prev
+        }
+        result = 'bought'
+        return {
+          ...prev,
+          coins: prev.coins - item.price,
+          unlocked: { ...prev.unlocked, [category]: [...prev.unlocked[category], id] },
+          avatar: { ...prev.avatar, [slot]: id },
+        }
+      })
+      return result
+    },
+    [],
+  )
+
+  const pet = useMemo(() => petFromLifetime(save.stats.totalCoinsEarned), [save.stats.totalCoinsEarned])
+
+  const value = useMemo<AppStateValue>(
+    () => ({
+      ...save,
+      pet,
+      setNickname,
+      addCoins,
+      toggleSound,
+      playSfx,
+      recordStat,
+      buyOrEquip,
+      equip,
+      reportQuest,
+      claimQuest,
+      claimStreak,
+      updateHistory,
+      updateRocket,
+      updateRivals,
+      updateScience,
+      setPetSleeping,
+      collectSecret,
+      weekendMultiplier: coinMultiplier(),
+      evolutionEvent,
+      clearEvolutionEvent,
+    }),
+    [
+      save,
+      pet,
+      setNickname,
+      addCoins,
+      toggleSound,
+      playSfx,
+      recordStat,
+      buyOrEquip,
+      equip,
+      reportQuest,
+      claimQuest,
+      claimStreak,
+      updateHistory,
+      updateRocket,
+      updateRivals,
+      updateScience,
+      setPetSleeping,
+      collectSecret,
+      evolutionEvent,
+      clearEvolutionEvent,
+    ],
+  )
+
+  return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>
+}
+
+export function useAppState(): AppStateValue {
+  const ctx = useContext(AppStateContext)
+  if (!ctx) throw new Error('useAppState must be used within AppStateProvider')
+  return ctx
+}
