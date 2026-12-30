@@ -6,6 +6,7 @@ import { PetCompanion } from '../../components/PetCompanion'
 import { SecretCoins } from '../../components/SecretCoins'
 import { NeonArenaBackdrop } from '../../components/WorldScenes'
 import { PERFECT_ROUND_REWARD } from '../../progress'
+import { emptyDrill, nextDrillProblem, noteDrillMiss, openBattleDrill, publishBattleDebug, type BattleDrill } from '../math-brawl/battleSet'
 import { generateProblem, type MathProblem } from '../math-brawl/mathGenerator'
 import type { GamePlayContext } from '../types'
 import { rankFor, RIVAL_BOTS } from './ranks'
@@ -77,7 +78,14 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
   const [misses, setMisses] = useState(0)
   const [perfect, setPerfect] = useState(false)
   const [over, setOver] = useState<string | null>(null)
+  const drillRef = useRef<BattleDrill>(emptyDrill())
   const timer = useRef<number | null>(null)
+
+  useEffect(() => {
+    beginMatch([])
+    // Start the duel on a locked 4–5 question drill.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (over || !solveOpen) return
@@ -87,12 +95,24 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
     }
   }, [problem, over, solveOpen])
 
-  function nextProblem() {
-    setProblem(ctx.nextMathProblem('mix', 'all', problem.prompt, true))
+  function dealProblem(drill = drillRef.current) {
+    const drawn = nextDrillProblem(drill)
+    drillRef.current = drawn.drill
+    setProblem(drawn.problem)
+    publishBattleDebug(drawn.drill, drawn.problem)
     setStartedAt(Date.now())
     setSolveOpen(false)
     setTip(null)
     setLocked(false)
+  }
+
+  function nextProblem() {
+    dealProblem()
+  }
+
+  function beginMatch(carry = drillRef.current.missed) {
+    drillRef.current = openBattleDrill('mix', 'all', ctx.mathDays, carry, true)
+    dealProblem(drillRef.current)
   }
 
   function rivalShot(message: string) {
@@ -149,9 +169,10 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
     if (over) return
     if (timer.current) window.clearTimeout(timer.current)
     if (choice !== problem.answer) {
-      ctx.recordMathAnswer(problem, false)
-      setTip(problem.tip ?? `The answer is ${problem.answer}.`)
-      rivalShot('Miss! Rival tagged back.')
+    ctx.recordMathAnswer(problem, false)
+    drillRef.current = noteDrillMiss(drillRef.current, problem)
+    setTip(problem.tip ?? `The answer is ${problem.answer}.`)
+    rivalShot('Miss! Rival tagged back.')
       ctx.recordStat('wrong')
       return
     }
@@ -254,15 +275,19 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
           })
         }}
         onPickup={(kind) => {
-          if (kind === 'crate' || kind === 'drone') ctx.addCoins(kind === 'drone' ? 10 : 15)
+          if (kind === 'crate' || kind === 'drone') ctx.addCoins(2)
           if (kind === 'shield') setPlayerShield((hp) => Math.min(5, hp + 1))
         }}
         onTag={() => {
           if (!over && playerShield > 0) setSolveOpen(true)
         }}
         onPortal={(id) => {
-          setBeam(id === 'showdown' ? 'SHOWDOWN PAD!' : 'BACK TO DUEL')
-          if (id === 'showdown') ctx.addCoins(8)
+          setBeam(id === 'showdown' ? 'BOSS CHAMBER!' : 'BACK TO DUEL')
+          if (id === 'showdown') {
+            ctx.addCoins(12)
+            beginMatch()
+            engineRef.current?.spawnChallenger({ name: 'Showdown Boss', hp: 5, maxHp: 5, boss: true, wave: 5 })
+          }
         }}
         onAction={(_target, extra) => {
           if (over || playerShield <= 0) return
@@ -295,8 +320,22 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
   const [misses, setMisses] = useState(0)
   const [perfect, setPerfect] = useState(false)
   const [message, setMessage] = useState('Defend the neon HQ!')
+  const drillRef = useRef<BattleDrill>(emptyDrill())
 
   const living = drones.filter((drone) => drone.hp > 0)
+
+  function dealProblem(drill = drillRef.current) {
+    const drawn = nextDrillProblem(drill)
+    drillRef.current = drawn.drill
+    setProblem(drawn.problem)
+    publishBattleDebug(drawn.drill, drawn.problem)
+  }
+
+  useEffect(() => {
+    drillRef.current = openBattleDrill('mix', 'all', ctx.mathDays, [], true)
+    dealProblem(drillRef.current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -347,6 +386,8 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
       setCredits((n) => n + 3)
       setMisses(0)
       setMessage(`Wave ${wave} cleared! Build or upgrade towers.`)
+      drillRef.current = openBattleDrill('mix', 'all', ctx.mathDays, drillRef.current.missed, true)
+      dealProblem(drillRef.current)
     }
   }, [living.length, hq, wave])
 
@@ -364,10 +405,11 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
     if (choice !== problem.answer) {
       ctx.playSfx('wrong')
       ctx.recordMathAnswer(problem, false)
+      drillRef.current = noteDrillMiss(drillRef.current, problem)
       setMisses((n) => n + 1)
       setTip(problem.tip ?? `The answer is ${problem.answer}.`)
       setMessage('Blaster missed!')
-      setProblem(ctx.nextMathProblem('mix', 'all', problem.prompt, true))
+      dealProblem()
       return
     }
     ctx.recordMathAnswer(problem, true)
@@ -384,7 +426,7 @@ function DefenseMode({ ctx, onBack }: { ctx: GamePlayContext; onBack: () => void
       return prev.map((drone) => (drone.id === target.id ? { ...drone, hp: drone.hp - 2 } : drone))
     })
     setMessage('Main blaster hit a drone!')
-    setProblem(ctx.nextMathProblem('mix', 'all', problem.prompt, true))
+    dealProblem()
   }
 
   function build(index: number, kind: TowerKind) {

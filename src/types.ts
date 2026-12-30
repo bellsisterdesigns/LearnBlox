@@ -24,13 +24,15 @@ export type SfxName =
   | 'boss'
   | 'finisher'
 
-export type ShopCategory = 'hats' | 'gloves' | 'outfits' | 'effects' | 'emotes'
+export type ShopCategory = 'hats' | 'gloves' | 'outfits' | 'effects' | 'emotes' | 'pets'
+export type ShopRarity = 'legendary' | 'mythic'
 
 export interface AvatarLoadout {
   hat: string
   gloves: string
   outfit: string
   effect: string
+  pet: string
 }
 
 export interface UnlockedGear {
@@ -39,6 +41,7 @@ export interface UnlockedGear {
   outfits: string[]
   effects: string[]
   emotes: string[]
+  pets: string[]
 }
 
 export interface PlayerStats {
@@ -160,4 +163,6 @@ export interface ShopItem {
   price: number
   blurb: string
   color?: string
+  vault?: boolean
+  rarity?: ShopRarity
 }

@@ -40,7 +40,7 @@ export function ProfileSwitcher() {
               }}
             >
               <BlockyAvatar
-                avatar={{ hat: 'cap', gloves: 'classic', outfit: profile.outfit, effect: 'classic-pow' }}
+                avatar={{ hat: 'cap', gloves: 'classic', outfit: profile.outfit, effect: 'classic-pow', pet: 'companion' }}
                 size={72}
                 title={`${profile.nickname}'s avatar`}
               />

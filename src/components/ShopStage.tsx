@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { emoteById } from '../engine3d/emotes'
-import { applyEmote, createAvatar, createPet, swingLimbs } from '../engine3d/models'
+import { animateAvatarFx, applyEmote, createAvatar, createPet, swingLimbs } from '../engine3d/models'
 import { applyRendererLook, applySkyEnvironment } from '../engine3d/renderLook'
 import type { AvatarLoadout } from '../types'
 
@@ -61,11 +61,11 @@ export function ShopStage({
     let player = createAvatar(avatarRef.current)
     player.position.y = 0.28
     scene.add(player)
-    let pet = createPet(petStageRef.current)
+    let pet = createPet(petStageRef.current, avatarRef.current.pet)
     pet.position.set(1.15, 0.34, 0.35)
     scene.add(pet)
-    let worn = `${avatarRef.current.hat}|${avatarRef.current.gloves}|${avatarRef.current.outfit}|${avatarRef.current.effect}`
-    let stage = petStageRef.current
+    let worn = `${avatarRef.current.hat}|${avatarRef.current.gloves}|${avatarRef.current.outfit}|${avatarRef.current.effect}|${avatarRef.current.pet}`
+    let petKey = `${petStageRef.current}|${avatarRef.current.pet}`
 
     let raf = 0
     let emoteT = 0
@@ -83,7 +83,7 @@ export function ShopStage({
       raf = requestAnimationFrame(tick)
       const dt = Math.min(0.033, clock.getDelta())
       const time = clock.elapsedTime
-      const nextWorn = `${avatarRef.current.hat}|${avatarRef.current.gloves}|${avatarRef.current.outfit}|${avatarRef.current.effect}`
+      const nextWorn = `${avatarRef.current.hat}|${avatarRef.current.gloves}|${avatarRef.current.outfit}|${avatarRef.current.effect}|${avatarRef.current.pet}`
       if (nextWorn !== worn) {
         scene.remove(player)
         player = createAvatar(avatarRef.current)
@@ -91,12 +91,13 @@ export function ShopStage({
         scene.add(player)
         worn = nextWorn
       }
-      if (petStageRef.current !== stage) {
+      const nextPetKey = `${petStageRef.current}|${avatarRef.current.pet}`
+      if (nextPetKey !== petKey) {
         scene.remove(pet)
-        pet = createPet(petStageRef.current)
+        pet = createPet(petStageRef.current, avatarRef.current.pet)
         pet.position.set(1.15, 0.34, 0.35)
         scene.add(pet)
-        stage = petStageRef.current
+        petKey = nextPetKey
       }
       if (emoteRef.current !== lastEmote) {
         emoteT = 0
@@ -122,6 +123,7 @@ export function ShopStage({
         player.position.y = 0.28
         swingLimbs(player, time, false)
       }
+      animateAvatarFx(player, time)
       camera.position.set(3.8, 2.7, 5.8)
       camera.lookAt(0.1, 1.55, 0)
       renderer.render(scene, camera)

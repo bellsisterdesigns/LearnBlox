@@ -33,6 +33,7 @@ export const DEFAULT_SAVE: SaveData = {
     gloves: 'classic',
     outfit: 'classic-blue',
     effect: 'classic-pow',
+    pet: 'companion',
   },
   unlocked: {
     hats: ['cap'],
@@ -40,6 +41,7 @@ export const DEFAULT_SAVE: SaveData = {
     outfits: ['classic-blue'],
     effects: ['classic-pow'],
     emotes: ['wave', 'dance'],
+    pets: ['companion'],
   },
   stats: {
     punches: 0,
@@ -99,6 +101,7 @@ export function loadSave(profileId?: string): SaveData {
         gloves: typeof avatar.gloves === 'string' ? avatar.gloves : DEFAULT_SAVE.avatar.gloves,
         outfit: typeof avatar.outfit === 'string' ? avatar.outfit : DEFAULT_SAVE.avatar.outfit,
         effect: typeof avatar.effect === 'string' ? avatar.effect : DEFAULT_SAVE.avatar.effect,
+        pet: typeof avatar.pet === 'string' ? avatar.pet : DEFAULT_SAVE.avatar.pet,
       },
       unlocked: {
         hats: Array.isArray(unlocked.hats) ? uniqueIds(unlocked.hats, DEFAULT_SAVE.unlocked.hats) : [...DEFAULT_SAVE.unlocked.hats],
@@ -114,6 +117,9 @@ export function loadSave(profileId?: string): SaveData {
         emotes: Array.isArray(unlocked.emotes)
           ? uniqueIds(unlocked.emotes, DEFAULT_SAVE.unlocked.emotes)
           : [...DEFAULT_SAVE.unlocked.emotes],
+        pets: Array.isArray(unlocked.pets)
+          ? uniqueIds(unlocked.pets, DEFAULT_SAVE.unlocked.pets)
+          : [...DEFAULT_SAVE.unlocked.pets],
       },
       stats: {
         punches: num(stats.punches),

@@ -94,6 +94,7 @@ const CATEGORY_TO_AVATAR: Partial<Record<ShopCategory, keyof AvatarLoadout>> = {
   gloves: 'gloves',
   outfits: 'outfit',
   effects: 'effect',
+  pets: 'pet',
 }
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
@@ -231,6 +232,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setSave((prev) => {
       const synced = syncCalendar(prev)
       if (synced.secrets[world].includes(id)) return synced
+      if (!['coin-1', 'coin-2', 'coin-3'].includes(id)) return synced
       collected = true
       const earned = applyEarn(synced, SECRET_COIN_REWARD)
       if (earned.evolution) setEvolutionEvent(earned.evolution)

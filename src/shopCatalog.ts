@@ -7,6 +7,8 @@ export const OUTFIT_COLORS: Record<string, string> = {
   'magma-red': '#e53935',
   'night-purple': '#7e57c2',
   'slime-lime': '#7cb342',
+  'golden-champion-armor': '#ffc107',
+  'neon-cyber-samurai': '#00e5ff',
 }
 
 export const SHOP_ITEMS: ShopItem[] = [
@@ -36,10 +38,93 @@ export const SHOP_ITEMS: ShopItem[] = [
   { id: 'backflip', name: 'Backflip', category: 'emotes', price: 70, blurb: 'Flip back to spawn in style.' },
   { id: 'flex', name: 'Power Flex', category: 'emotes', price: 85, blurb: 'Show off those math muscles.' },
   { id: 'spin', name: 'Robot Spin', category: 'emotes', price: 95, blurb: 'Whirl like a science bot.' },
+  { id: 'companion', name: 'Buddy Pet', category: 'pets', price: 0, blurb: 'Your evolving adventure pal.' },
+  {
+    id: 'shadow-dominus-hood',
+    name: 'Shadow Dominus Hood',
+    category: 'hats',
+    price: 1800,
+    blurb: 'A sculpted dark hood with a mythic stare.',
+    vault: true,
+    rarity: 'legendary',
+  },
+  {
+    id: 'mythic-galaxy-crown',
+    name: 'Mythic Galaxy Crown',
+    category: 'hats',
+    price: 2500,
+    blurb: 'A floating crystal halo for arena legends.',
+    vault: true,
+    rarity: 'mythic',
+  },
+  {
+    id: 'golden-champion-armor',
+    name: 'Golden Champion Armor',
+    category: 'outfits',
+    price: 1600,
+    blurb: 'Prestige plate earned in boss chambers.',
+    color: '#ffc107',
+    vault: true,
+    rarity: 'legendary',
+  },
+  {
+    id: 'neon-cyber-samurai',
+    name: 'Neon Cyber Samurai',
+    category: 'outfits',
+    price: 2800,
+    blurb: 'Cyan-magenta armor with a glowing sash.',
+    color: '#00e5ff',
+    vault: true,
+    rarity: 'mythic',
+  },
+  {
+    id: 'obsidian-fire-dragon',
+    name: 'Obsidian Fire Dragon',
+    category: 'pets',
+    price: 2500,
+    blurb: 'A black dragon with ember wings and glowing eyes.',
+    vault: true,
+    rarity: 'mythic',
+  },
+  {
+    id: 'golden-cyber-wolf',
+    name: 'Golden Cyber Wolf',
+    category: 'pets',
+    price: 4000,
+    blurb: 'A gold wolf with neon seams and a visor glare.',
+    vault: true,
+    rarity: 'mythic',
+  },
+  {
+    id: 'supernova-aura',
+    name: 'Supernova Aura',
+    category: 'effects',
+    price: 1200,
+    blurb: 'A pulsing star-burst around your brawler.',
+    vault: true,
+    rarity: 'legendary',
+  },
+  {
+    id: 'golden-lightning-trail',
+    name: 'Golden Lightning Trail',
+    category: 'effects',
+    price: 1800,
+    blurb: 'Gold sparks crackle behind every sprint.',
+    vault: true,
+    rarity: 'mythic',
+  },
 ]
 
+export function vaultItems(): ShopItem[] {
+  return SHOP_ITEMS.filter((item) => item.vault)
+}
+
+export function starterItems(category: ShopItem['category']): ShopItem[] {
+  return SHOP_ITEMS.filter((item) => item.category === category && !item.vault)
+}
+
 export function itemsIn(category: ShopItem['category']): ShopItem[] {
-  return SHOP_ITEMS.filter((item) => item.category === category)
+  return SHOP_ITEMS.filter((item) => item.category === category && !item.vault)
 }
 
 export function findItem(id: string): ShopItem | undefined {

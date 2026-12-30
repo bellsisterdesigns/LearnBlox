@@ -8,6 +8,7 @@ import {
   createFirstPersonTool,
   createHpBar,
   createNameTag,
+  animateAvatarFx,
   animatePet,
   createPet,
   createPopup,
@@ -88,8 +89,34 @@ export function createEngine(options: EngineOptions): EngineApi {
   sun.shadow.normalBias = 0.035
   scene.add(hemi, sun)
   scene.add(world.root)
-  addSky(scene, options.worldId, world.sky, world.skyTop)
-  addBlockyClouds(scene, options.worldId)
+  const skyDome = addSky(scene, options.worldId, world.sky, world.skyTop)
+  const clouds = addBlockyClouds(scene, options.worldId)
+  const playerSpot = new THREE.SpotLight(0xfff4d6, 0, 34, 0.46, 0.42, 1.15)
+  const bossSpot = new THREE.SpotLight(0xff8a80, 0, 36, 0.4, 0.38, 1.05)
+  playerSpot.position.set(0, 12, 0)
+  bossSpot.position.set(0, 12, 0)
+  scene.add(playerSpot, playerSpot.target, bossSpot, bossSpot.target)
+  const playerCone = new THREE.Mesh(
+    new THREE.ConeGeometry(2.6, 9.2, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfff8e1, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
+  )
+  const bossCone = new THREE.Mesh(
+    new THREE.ConeGeometry(2.8, 9.4, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xff8a80, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }),
+  )
+  const playerPool = new THREE.Mesh(
+    new THREE.CircleGeometry(2.3, 20),
+    new THREE.MeshBasicMaterial({ color: 0xfff59d, transparent: true, opacity: 0, depthWrite: false }),
+  )
+  const bossPool = new THREE.Mesh(
+    new THREE.CircleGeometry(2.5, 20),
+    new THREE.MeshBasicMaterial({ color: 0xff5252, transparent: true, opacity: 0, depthWrite: false }),
+  )
+  playerPool.rotation.x = -Math.PI / 2
+  bossPool.rotation.x = -Math.PI / 2
+  scene.add(playerCone, bossCone, playerPool, bossPool)
+  let wayIndex = 0
+  let chamberLit = false
   const envTarget = applySkyEnvironment(renderer, scene, world.skyTop, world.sky)
   scene.fog = worldFog(options.worldId, world.sky)
 
@@ -98,7 +125,7 @@ export function createEngine(options: EngineOptions): EngineApi {
   player.rotation.y = FACE_ARENA
   scene.add(player)
 
-  let pet = createPet(options.petStage)
+  let pet = createPet(options.petStage, options.avatar.pet)
   pet.visible = !options.petSleeping
   scene.add(pet)
   const petShadow = createContactShadow(0.4)
@@ -211,6 +238,37 @@ export function createEngine(options: EngineOptions): EngineApi {
       if (head > c.minY && feet < c.maxY) return true
     }
     return false
+  }
+
+  function fighterBlocked(x: number, z: number) {
+    for (const c of world.colliders) {
+      if (c.maxY < 1.2) continue
+      if (overlaps(c, x, z, 0.7)) return true
+    }
+    return false
+  }
+
+  function inChamber(x: number, z: number) {
+    const chamber = world.chamber
+    if (!chamber) return false
+    return x >= chamber.minX && x <= chamber.maxX && z >= chamber.minZ && z <= chamber.maxZ
+  }
+
+  function cameraClear(from: THREE.Vector3, to: THREE.Vector3) {
+    const steps = 10
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps
+      const x = from.x + (to.x - from.x) * t
+      const y = from.y + (to.y - from.y) * t
+      const z = from.z + (to.z - from.z) * t
+      for (const c of world.colliders) {
+        if (c.maxY < 1.4) continue
+        if (x > c.minX - 0.28 && x < c.maxX + 0.28 && z > c.minZ - 0.28 && z < c.maxZ + 0.28 && y > c.minY && y < c.maxY + 0.2) {
+          return Math.max(0.18, (i - 1) / steps)
+        }
+      }
+    }
+    return 1
   }
 
   function supportTop(x: number, z: number, feet: number, prevFeet: number) {
@@ -361,7 +419,7 @@ export function createEngine(options: EngineOptions): EngineApi {
     crate.broken = true
     crate.mesh.visible = false
     burst(0xffca28, crate.mesh.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 18)
-    popup('+15 COINS!', crate.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0)), '#ffd54f')
+    popup('+2 COINS!', crate.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0)), '#ffd54f')
     options.onPickup?.('crate')
     options.onSfx?.('coin')
     return true
@@ -399,6 +457,63 @@ export function createEngine(options: EngineOptions): EngineApi {
       return
     }
     if (!group.visible) return
+
+    const chamber = world.chamber
+    const bossInChamber = Boolean(chamber && fighter.boss && inChamber(group.position.x, group.position.z))
+    if (bossInChamber && chamber) {
+      const hunt = toPlayer < 7.5
+      const goal = hunt ? { x: player.position.x, z: player.position.z } : chamber.waypoints[wayIndex % chamber.waypoints.length]
+      const dx = goal.x - group.position.x
+      const dz = goal.z - group.position.z
+      const dist = Math.hypot(dx, dz)
+      if (!hunt && dist < 0.7) wayIndex = (wayIndex + 1) % chamber.waypoints.length
+      else if (dist > 0.2) {
+        const speed = hunt ? 3.1 : 2.2
+        const step = Math.min(dist, speed * dt)
+        const nx = group.position.x + (dx / dist) * step
+        const nz = group.position.z + (dz / dist) * step
+        if (!fighterBlocked(nx, group.position.z)) group.position.x = nx
+        if (!fighterBlocked(group.position.x, nz)) group.position.z = nz
+        group.lookAt(goal.x, group.position.y, goal.z)
+      }
+      swingLimbs(group, time, dist > 0.4)
+      if (options.worldId === 'rivals') {
+        rivalFireT -= dt
+        if (rivalFireT <= 0 && toPlayer < 14) {
+          rivalFireT = 1.45
+          const origin = group.position.clone().add(new THREE.Vector3(0, 1.3, 0))
+          const aim = player.position.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(origin)
+          spawnBolt(origin, aim, 0xff4fd8, false, true)
+          options.onSfx?.('blast')
+        }
+      } else {
+        telegraphWait -= dt
+        if (telegraphT > 0) {
+          telegraphT -= dt
+          telegraph.visible = true
+          telegraph.material.opacity = 0.35 + Math.sin(time * 12) * 0.2
+          telegraph.scale.setScalar(1 + (1.1 - telegraphT) * 0.8)
+          if (telegraphT <= 0) {
+            telegraph.visible = false
+            const hit = Math.hypot(player.position.x - telegraph.position.x, player.position.z - telegraph.position.z) < 1.7 && player.position.y < 1.1
+            burst(0xff1744, telegraph.position.clone().add(new THREE.Vector3(0, 0.2, 0)), 10)
+            if (hit && shieldT <= 0) {
+              options.onHurt?.()
+              options.onSfx?.('hit')
+              popup('OOF!', player.position.clone().add(new THREE.Vector3(0, 2, 0)), '#ff8a80')
+            } else if (!hit) {
+              popup('DODGE!', player.position.clone().add(new THREE.Vector3(0, 2.1, 0)), '#76ff03')
+            }
+            telegraphWait = 2.2
+          }
+        } else if (telegraphWait <= 0 && toPlayer < 8) {
+          telegraphT = 1.05
+          telegraph.position.set(player.position.x, 0.06, player.position.z)
+          telegraph.scale.setScalar(1)
+        }
+      }
+      return
+    }
 
     if (options.worldId === 'rivals') {
       const spot = cover[rivalCover % Math.max(1, cover.length)] ?? { x: 0, z: -7 }
@@ -691,7 +806,7 @@ export function createEngine(options: EngineOptions): EngineApi {
         coin.rotation.y += dt * 4
         if (coin.position.distanceTo(player.position) < 1.3) {
           burst(0xffca28, coin.position.clone(), 8)
-          popup('+15 COINS!', coin.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#ffd54f')
+          popup('+2 COINS!', coin.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#ffd54f')
           options.onPickup?.('crate')
           scene.remove(coin)
           rainCoins.splice(i, 1)
@@ -722,6 +837,15 @@ export function createEngine(options: EngineOptions): EngineApi {
           vy = 0
           portalCool = 1.4
           camReady = false
+          if (portal.id === 'champs' || portal.id === 'showdown') {
+            faceYaw = 0
+            camYaw = Math.PI
+            player.rotation.y = 0
+          } else if (portal.id === 'return') {
+            faceYaw = FACE_ARENA
+            camYaw = 0
+            player.rotation.y = FACE_ARENA
+          }
           burst(0x80deea, player.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 22)
           popup(portal.label, player.position.clone().add(new THREE.Vector3(0, 2.3, 0)), '#80deea')
           options.onSfx?.('blast')
@@ -748,7 +872,6 @@ export function createEngine(options: EngineOptions): EngineApi {
         away.normalize()
         foe.userData.koVel = away.multiplyScalar(finisherKind === 'beam' ? 10 : 8)
         foe.userData.koVy = 7
-        popup(finisherKind === 'beam' ? 'K.O.!' : 'ULTIMATE FINISHER!', foe.position.clone().add(new THREE.Vector3(0, 2.4, 0)), '#fff176')
         options.onSfx?.('finisher')
       }
       if (foe?.userData.koVel) {
@@ -844,6 +967,7 @@ export function createEngine(options: EngineOptions): EngineApi {
       pet.rotation.y = faceYaw
       animatePet(pet, time, walking)
     }
+    animateAvatarFx(player, time)
 
     for (const actor of remotes.values()) {
       const target = actor.target
@@ -881,7 +1005,7 @@ export function createEngine(options: EngineOptions): EngineApi {
         coin.mesh.visible = false
         collected.add(coin.id)
         burst(0xffca28, coin.mesh.position.clone(), 16)
-        popup('+15 COINS!', coin.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), '#ffd54f')
+        popup('+2 COINS!', coin.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), '#ffd54f')
         options.onCoin(coin.id)
       }
     }
@@ -925,6 +1049,57 @@ export function createEngine(options: EngineOptions): EngineApi {
 
     if (shake > 0) shake -= dt
 
+    const inside = inChamber(player.position.x, player.position.z)
+    if (inside !== chamberLit) {
+      chamberLit = inside
+      camReady = false
+    }
+    skyDome.visible = !inside
+    clouds.visible = !inside
+    if (inside) {
+      hemi.intensity = 0.16
+      sun.intensity = 0.02
+      scene.fog = new THREE.Fog(0x05060c, 14, 48)
+      scene.background = new THREE.Color(0x05060c)
+      renderer.toneMappingExposure = 0.92
+      const strobe = 0.7 + Math.abs(Math.sin(time * 9.5)) * 1.7 + (Math.sin(time * 23) > 0.72 ? 1.2 : 0)
+      playerSpot.intensity = strobe * 3.2
+      playerSpot.position.set(player.position.x, 11.4, player.position.z)
+      playerSpot.target.position.set(player.position.x, 0, player.position.z)
+      playerSpot.target.updateMatrixWorld()
+      playerCone.position.set(player.position.x, 6.6, player.position.z)
+      playerCone.material.opacity = 0.05 + strobe * 0.03
+      playerPool.position.set(player.position.x, 0.05, player.position.z)
+      playerPool.material.opacity = 0.18 + strobe * 0.08
+      const foe = fighter?.group
+      if (foe?.visible) {
+        bossSpot.intensity = strobe * 2.1
+        bossSpot.position.set(foe.position.x, 11.6, foe.position.z)
+        bossSpot.target.position.set(foe.position.x, 0, foe.position.z)
+        bossSpot.target.updateMatrixWorld()
+        bossCone.position.set(foe.position.x, 6.7, foe.position.z)
+        bossCone.material.opacity = 0.06 + strobe * 0.035
+        bossPool.position.set(foe.position.x, 0.05, foe.position.z)
+        bossPool.material.opacity = 0.2 + strobe * 0.08
+      } else {
+        bossSpot.intensity = 0
+        bossCone.material.opacity = 0
+        bossPool.material.opacity = 0
+      }
+    } else {
+      hemi.intensity = lights.hemi
+      sun.intensity = lights.sunI
+      scene.fog = worldFog(options.worldId, world.sky)
+      scene.background = null
+      renderer.toneMappingExposure = 1.08
+      playerSpot.intensity = 0
+      bossSpot.intensity = 0
+      playerCone.material.opacity = 0
+      bossCone.material.opacity = 0
+      playerPool.material.opacity = 0
+      bossPool.material.opacity = 0
+    }
+
     const eye = player.position.clone().add(new THREE.Vector3(0, 1.85, 0))
     const shakeX = shake > 0 ? (Math.random() - 0.5) * 0.12 : 0
     if (cameraMode === 'first' && !emoteId) {
@@ -956,6 +1131,10 @@ export function createEngine(options: EngineOptions): EngineApi {
         player.position.y + 1.65 + pitch * 1.4,
         player.position.z + forwardZ * 3.2,
       )
+      const pivot = new THREE.Vector3(player.position.x, player.position.y + 1.7, player.position.z)
+      const clear = cameraClear(pivot, desired)
+      if (clear < 1) desired.lerpVectors(pivot, desired, Math.max(clear, 0.42))
+      desired.y = Math.max(desired.y, player.position.y + 1.55)
       if (!camReady) {
         camPos.copy(desired)
         lookPos.copy(desiredLook)
@@ -965,6 +1144,8 @@ export function createEngine(options: EngineOptions): EngineApi {
         camPos.lerp(desired, follow)
         lookPos.lerp(desiredLook, 1 - Math.exp(-12 * dt))
       }
+      const pulled = cameraClear(pivot, camPos)
+      if (pulled < 1) camPos.lerpVectors(pivot, camPos, Math.max(pulled, 0.42))
       camera.position.copy(camPos)
       camera.lookAt(lookPos)
     }
@@ -994,6 +1175,11 @@ export function createEngine(options: EngineOptions): EngineApi {
       bounds: world.bounds,
       objective: mission ?? world.objective,
       pedestal: world.pedestal,
+      inChamber: inChamber(player.position.x, player.position.z),
+      bossX: fighter?.group.position.x ?? 0,
+      bossZ: fighter?.group.position.z ?? 0,
+      cameraX: camera.position.x,
+      cameraY: camera.position.y,
       maxJumpH: (JUMP_SPEED * JUMP_SPEED) / (2 * world.gravity),
       speed: planar,
       velX,
@@ -1045,8 +1231,9 @@ export function createEngine(options: EngineOptions): EngineApi {
     }
     const boss = Boolean(hud.boss)
     const group = createBlockyFoe(boss ? 0x5c6bc0 : 0x66bb6a, boss ? 2 : 1, boss, boss ? 'boss' : 'enemy')
+    const inBossRoom = inChamber(player.position.x, player.position.z) && world.chamber
     const zones = world.spawnZones?.length ? world.spawnZones : [world.pedestal]
-    const spot = zones[Math.max(0, (hud.wave ?? 1) - 1) % zones.length]
+    const spot = inBossRoom && world.chamber ? world.chamber.bossSpawn : zones[Math.max(0, (hud.wave ?? 1) - 1) % zones.length]
     world.pedestal = spot
     group.position.set(spot.x, spot.top, spot.z)
     const hpBar = createHpBar(hud.name, hud.hp, hud.maxHp, boss)
@@ -1059,7 +1246,9 @@ export function createEngine(options: EngineOptions): EngineApi {
       hp: hud.hp,
       maxHp: hud.maxHp,
       boss,
-      zone: { minX: spot.x - 3.5, maxX: spot.x + 3.5, minZ: spot.z - 2.2, maxZ: spot.z + 2.2 },
+      zone: inBossRoom && world.chamber
+        ? { minX: world.chamber.minX + 1, maxX: world.chamber.maxX - 1, minZ: world.chamber.minZ + 1, maxZ: world.chamber.maxZ - 1 }
+        : { minX: spot.x - 3.5, maxX: spot.x + 3.5, minZ: spot.z - 2.2, maxZ: spot.z + 2.2 },
       hpBar,
     }
     group.visible = true
@@ -1255,7 +1444,7 @@ export function createEngine(options: EngineOptions): EngineApi {
     setPetStage(stage) {
       const visible = pet.visible
       scene.remove(pet)
-      pet = createPet(stage)
+      pet = createPet(stage, options.avatar.pet)
       pet.visible = visible
       scene.add(pet)
     },
@@ -1323,7 +1512,9 @@ export function createEngine(options: EngineOptions): EngineApi {
 }
 
 function addBlockyClouds(scene: THREE.Scene, worldId: WorldId) {
-  if (worldId === 'rocket' || worldId === 'science') return
+  const group = new THREE.Group()
+  scene.add(group)
+  if (worldId === 'rocket' || worldId === 'science') return group
   const spots: [number, number, number][] = [
     [-18, 16, -28],
     [12, 18, -32],
@@ -1342,8 +1533,9 @@ function addBlockyClouds(scene: THREE.Scene, worldId: WorldId) {
     c.position.set(-1.3, 0.2, -0.1)
     cloud.add(a, b, c)
     cloud.position.set(x, y, z)
-    scene.add(cloud)
+    group.add(cloud)
   }
+  return group
 }
 
 function addSky(scene: THREE.Scene, worldId: WorldId, bottom: number, top: number) {
@@ -1407,4 +1599,5 @@ function addSky(scene: THREE.Scene, worldId: WorldId, bottom: number, top: numbe
     new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide, fog: false }),
   )
   scene.add(dome)
+  return dome
 }
