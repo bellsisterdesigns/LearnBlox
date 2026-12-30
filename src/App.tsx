@@ -63,6 +63,9 @@ export default function App() {
         science: state.secrets.science,
       },
       collectSecret: state.collectSecret,
+      mathDays: state.mathDays,
+      nextMathProblem: state.nextMathProblem,
+      recordMathAnswer: state.recordMathAnswer,
     }),
     [state],
   )

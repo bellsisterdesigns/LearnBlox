@@ -25,6 +25,12 @@ export interface BuiltWorld {
   gravity: number
   pedestal: { x: number; z: number; top: number }
   fighter: WorldFighter | null
+  bounds: number
+  pads: { kind: 'jump' | 'speed'; x: number; z: number; r: number }[]
+  missions: { id: string; label: string; x: number; y: number; z: number }[]
+  objective: { x: number; z: number; label: string }
+  rings: THREE.Object3D[]
+  spawnZones: { x: number; z: number; top: number }[]
   update: (dt: number, time: number) => void
 }
 
@@ -112,6 +118,19 @@ function cloud(root: THREE.Group, x: number, y: number, z: number) {
   root.add(box(1.2, 0.6, 1, 0xffffff, x - 1.1, y + 0.15, z + 0.2))
 }
 
+function torch(root: THREE.Group, x: number, z: number) {
+  root.add(box(0.16, 1.6, 0.16, 0x5d4037, x, 0.8, z, 'wood'))
+  root.add(box(0.28, 0.18, 0.28, 0x6d4c41, x, 1.62, z))
+  const flame = box(0.18, 0.32, 0.18, 0xff7043, x, 1.86, z)
+  flame.material = mat(0xff7043, { emissive: 0xff6d00 })
+  root.add(flame)
+}
+
+function banner(root: THREE.Group, x: number, z: number, color: number) {
+  root.add(box(0.12, 3.2, 0.12, 0xefebe9, x, 1.6, z))
+  root.add(box(1.1, 0.7, 0.08, color, x + 0.55, 2.7, z))
+}
+
 function palm(root: THREE.Group, x: number, z: number) {
   root.add(box(0.35, 2.6, 0.35, 0x6d4c41, x, 1.3, z))
   root.add(box(2.2, 0.22, 0.45, 0x43a047, x, 2.7, z))
@@ -183,7 +202,7 @@ export function buildWorld(
 function buildMath(): BuiltWorld {
   const root = new THREE.Group()
   const colliders: Collider[] = []
-  root.add(box(48, 0.4, 48, 0x43a047, 0, -0.2, 0, 'grass'))
+  root.add(box(78, 0.4, 78, 0x43a047, 0, -0.2, 0, 'grass'))
   root.add(box(16, 0.08, 16, 0xe53935, 0, 0.04, -2, 'arena'))
   floorRing(root, 0xffd54f, 5.2)
   neonSign(root, 'ARENA', 0xffd54f, 0, 6.2, -14)
@@ -199,10 +218,36 @@ function buildMath(): BuiltWorld {
     root.add(box(0.55, 0.7, 0.4, i % 3 ? 0xffe0b2 : 0xffcc80, x * 1.12, 2.45, z * 1.12))
     root.add(box(0.18, 1.4, 0.7, i % 2 ? 0xffd54f : 0x76ff03, x * 0.92, 2.2, z * 0.92))
   }
-  floodlight(root, -15, -15)
-  floodlight(root, 15, -15)
-  floodlight(root, -15, 15)
-  floodlight(root, 15, 15)
+  floodlight(root, -28, -28)
+  floodlight(root, 28, -28)
+  floodlight(root, -28, 28)
+  floodlight(root, 28, 28)
+  banner(root, -12, -16, 0xe53935)
+  banner(root, 12, -16, 0x1e88e5)
+  torch(root, -6, 14)
+  torch(root, 6, 14)
+  solid(root, colliders, 8, 1.2, 3.2, 0x29b6f6, 10, 2.6, -14, 'studs')
+  stairs(root, colliders, 10, -8, 4, 0xffca28, 'studs')
+  root.add(box(1.2, 1.2, 1.2, 0x76ff03, 10, 3.6, -14))
+  root.add(box(1.6, 0.2, 1.6, 0x00e676, -8, 0.12, 10))
+  root.add(box(1.6, 0.2, 1.6, 0x00e676, 10, 0.12, -12))
+  root.add(box(1.6, 0.2, 1.6, 0x00e676, -14, 0.12, -8))
+  const rings: THREE.Object3D[] = []
+  for (const [x, z] of [[-16, 12], [-12, 16], [-18, 8]] as [number, number][]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.1, 8, 16), new THREE.MeshBasicMaterial({ color: 0xfff176 }))
+    ring.position.set(x, 1.3, z)
+    ring.visible = false
+    root.add(ring)
+    rings.push(ring)
+  }
+  solid(root, colliders, 4.2, 0.4, 4.2, 0xff7043, -20, 0.2, 8, 'studs')
+  solid(root, colliders, 4.2, 0.4, 4.2, 0x29b6f6, 20, 0.2, -8, 'studs')
+  solid(root, colliders, 4.2, 0.4, 4.2, 0xffca28, -10, 0.2, -22, 'studs')
+  solid(root, colliders, 4.2, 0.4, 4.2, 0x66bb6a, 18, 0.2, 18, 'studs')
+  root.add(box(28, 0.08, 3.2, 0xffe082, 0, 0.05, 18, 'studs'))
+  root.add(box(3.2, 0.08, 28, 0xffe082, 18, 0.05, 0, 'studs'))
+  root.add(box(1.1, 1.4, 0.4, 0xffd54f, 16, 0.8, 14))
+  root.add(box(0.3, 1.6, 0.3, 0xff7043, 16.6, 1.4, 14))
   solid(root, colliders, 3.2, 1.2, 3.2, 0x66bb6a, 4.4, 0.6, 4.6, 'grass')
   stairs(root, colliders, -6.5, -2, 3, 0xffca28, 'studs')
   solid(root, colliders, 3.4, 1.2, 3.4, 0x29b6f6, -6.5, 0.6, -5.4, 'studs')
@@ -228,6 +273,26 @@ function buildMath(): BuiltWorld {
     gravity: 22,
     pedestal: { x: 4.4, z: 4.6, top: 1.2 },
     fighter,
+    bounds: 36,
+    pads: [
+      { kind: 'jump', x: -8, z: 10, r: 1.3 },
+      { kind: 'jump', x: 10, z: -12, r: 1.3 },
+      { kind: 'jump', x: -14, z: -8, r: 1.3 },
+    ],
+    missions: [
+      { id: 'switch', label: 'Hit the Arena Switch on the high catwalk', x: 10, y: 3.4, z: -14 },
+      { id: 'rings', label: 'Collect 3 glowing Energy Rings', x: -16, y: 1.2, z: 12 },
+      { id: 'lever', label: 'Carry the Key to the Boss Gate Lever', x: 16, y: 1.2, z: 14 },
+    ],
+    objective: { x: 4.4, z: 4.6, label: 'Fight' },
+    rings,
+    spawnZones: [
+      { x: 4.4, z: 4.6, top: 1.2 },
+      { x: -20, z: 8, top: 0.4 },
+      { x: 20, z: -8, top: 0.4 },
+      { x: -10, z: -22, top: 0.4 },
+      { x: 18, z: 18, top: 0.4 },
+    ],
     update: () => undefined,
   }
 }
@@ -243,7 +308,9 @@ function buildHistory(eraId: string): BuiltWorld {
     moon: { ground: 0xb0bec5, sky: 0x0d1333, top: 0x000010, accent: 0x4fc3f7, kind: 'lunar', sign: 'MOON' },
   }
   const pal = palette[eraId] ?? palette.egypt
-  root.add(box(52, 0.4, 52, pal.ground, 0, -0.2, 0, pal.kind))
+  root.add(box(92, 0.4, 92, pal.ground, 0, -0.2, 0, pal.kind))
+  root.add(box(4, 0.08, 70, 0xd7a15a, 0, 0.05, -8, pal.kind))
+  root.add(box(70, 0.08, 4, 0xd7a15a, 0, 0.05, 0, pal.kind))
   floorRing(root, pal.accent, 3.6)
   neonSign(root, pal.sign, pal.accent, 0, 6, -12)
   if (eraId === 'egypt') {
@@ -314,6 +381,15 @@ function buildHistory(eraId: string): BuiltWorld {
   addLearnNode(root, targets, 'learn-0', 'Era Guide', 0.6, 8.4, pal.accent)
   addLearnNode(root, targets, 'learn-1', 'Landmark Plaque', -3.4, 6.4, 0xfff176)
   addLearnNode(root, targets, 'learn-2', 'Story Stone', 4.6, 4.8, 0x80d8ff)
+  solid(root, colliders, 5, 3.2, 4.4, pal.accent, -22, 1.6, 16, pal.kind)
+  solid(root, colliders, 5, 3.2, 4.4, pal.accent, 22, 1.6, 14, pal.kind)
+  root.add(box(0.52, 1.55, 0.38, 0xffe0b2, -18, 0.8, 8))
+  root.add(box(0.52, 1.55, 0.38, 0xffe0b2, 18, 0.8, -4))
+  root.add(box(0.5, 0.5, 0.5, 0xffcc80, -18, 1.82, 8))
+  root.add(box(0.5, 0.5, 0.5, 0xffcc80, 18, 1.82, -4))
+  torch(root, -8, 12)
+  torch(root, 8, 12)
+  banner(root, -14, -2, pal.accent)
   return {
     root,
     colliders,
@@ -325,6 +401,12 @@ function buildHistory(eraId: string): BuiltWorld {
     gravity: eraId === 'moon' ? 8 : 22,
     pedestal: { x: eraId === 'egypt' ? -8 : 0, z: eraId === 'egypt' ? -8 : -10, top: 1.4 },
     fighter: null,
+    bounds: 43,
+    pads: [],
+    missions: [],
+    objective: { x: 0.6, z: 8.4, label: 'Talk to the Era Guide' },
+    rings: [],
+    spawnZones: [],
     update: (_dt, time) => {
       portal.rotation.y = time * 1.4
       relic.rotation.y = time
@@ -336,7 +418,7 @@ function buildRocket(planetId: string, rocketPower: number): BuiltWorld {
   const root = new THREE.Group()
   const colliders: Collider[] = []
   const onPlanet = planetId !== 'launchpad'
-  root.add(box(52, 0.4, 52, onPlanet ? 0x7e57c2 : 0x37474f, 0, -0.2, 0, onPlanet ? 'studs' : 'metal'))
+  root.add(box(86, 0.4, 86, onPlanet ? 0x7e57c2 : 0x37474f, 0, -0.2, 0, onPlanet ? 'studs' : 'metal'))
   floorRing(root, 0x00e5ff, 4.4)
   root.add(box(9.2, 0.08, 0.28, 0xf9a825, 0, 0.06, 4.6))
   root.add(box(9.2, 0.08, 0.28, 0x212121, 0, 0.06, -4.6))
@@ -387,6 +469,12 @@ function buildRocket(planetId: string, rocketPower: number): BuiltWorld {
   crystal.material = mat(0x40c4ff, { emissive: 0x01579b })
   root.add(crystal)
   solid(root, colliders, 3.4, 1.2, 3.4, 0x7e57c2, 7, 0.6, -6, 'studs')
+  solid(root, colliders, 8, 3.4, 2.2, 0x5d4037, -22, 1.7, -16, 'lunar')
+  solid(root, colliders, 2.2, 3.4, 8, 0x5d4037, -26, 1.7, -10, 'lunar')
+  solid(root, colliders, 6, 1.1, 6, 0x8d6e63, 22, 0.55, 16, 'lunar')
+  root.add(box(1.1, 1.6, 1.1, 0x40c4ff, -22, 1.4, -12))
+  root.add(box(0.5, 1.1, 0.5, 0x80d8ff, -21.2, 1.2, -11.2))
+  root.add(box(0.4, 0.8, 0.4, 0x40c4ff, -22.6, 1.05, -12.6))
   const coins = addCoins(root, [
     [-6, 2.4, 2],
     [7, 2.1, -6],
@@ -409,6 +497,12 @@ function buildRocket(planetId: string, rocketPower: number): BuiltWorld {
     gravity: onPlanet ? 10 : 22,
     pedestal: { x: 7, z: -6, top: 1.2 },
     fighter: null,
+    bounds: 40,
+    pads: [],
+    missions: [],
+    objective: { x: 0.5, z: 7.4, label: 'Scan the Info Beacon' },
+    rings: [],
+    spawnZones: [],
     update: (_dt, time) => {
       crystal.rotation.y = time * 1.6
     },
@@ -418,7 +512,9 @@ function buildRocket(planetId: string, rocketPower: number): BuiltWorld {
 function buildRivals(): BuiltWorld {
   const root = new THREE.Group()
   const colliders: Collider[] = []
-  root.add(box(48, 0.4, 48, 0x1a237e, 0, -0.2, 0, 'neon'))
+  root.add(box(82, 0.4, 82, 0x1a237e, 0, -0.2, 0, 'neon'))
+  root.add(box(6, 0.2, 28, 0x00e5ff, 0, 0.8, -4, 'neon'))
+  solid(root, colliders, 6, 0.4, 10, 0x3949ab, 0, 0.9, -2, 'neon')
   floorRing(root, 0x00e5ff, 4.4)
   neonSign(root, 'DUELS', 0xff4fd8, 0, 6.2, -13)
   root.add(box(0.18, 5.5, 0.18, 0x00e5ff, -3.2, 2.75, -12))
@@ -434,6 +530,13 @@ function buildRivals(): BuiltWorld {
   root.add(box(2.5, 0.08, 2.5, 0x00e5ff, 5, 1.34, -2))
   stairs(root, colliders, 0, -5.2, 3, 0x5c6bc0, 'neon')
   solid(root, colliders, 3, 1.2, 3, 0x3949ab, 0, 0.6, -8.4, 'neon')
+  root.add(box(2.6, 0.12, 2.6, 0x76ff03, -12, 0.08, 8))
+  root.add(box(2.6, 0.12, 2.6, 0x76ff03, 12, 0.08, 8))
+  root.add(box(2.6, 0.12, 2.6, 0x76ff03, 0, 0.08, -16))
+  root.add(box(4, 0.08, 48, 0x00e5ff, -12, 0.05, -4, 'neon'))
+  root.add(box(4, 0.08, 48, 0xff4fd8, 12, 0.05, -4, 'neon'))
+  solid(root, colliders, 2.2, 1.6, 2.2, 0x7c4dff, -12, 0.8, -18, 'neon')
+  solid(root, colliders, 2.2, 1.6, 2.2, 0x00bcd4, 12, 0.8, -18, 'neon')
   const fighter = makeFighter('Rival Bot', 0x7c4dff, 0, 0, -6, false, 'visor')
   root.add(fighter.group)
   const coins = addCoins(root, [
@@ -452,6 +555,16 @@ function buildRivals(): BuiltWorld {
     gravity: 22,
     pedestal: { x: -5, z: 0, top: 1.3 },
     fighter,
+    bounds: 38,
+    pads: [
+      { kind: 'speed', x: -12, z: 8, r: 1.4 },
+      { kind: 'speed', x: 12, z: 8, r: 1.4 },
+      { kind: 'speed', x: 0, z: -16, r: 1.4 },
+    ],
+    missions: [],
+    objective: { x: 0, z: -6, label: 'Tag the Rival' },
+    rings: [],
+    spawnZones: [],
     update: () => undefined,
   }
 }
@@ -459,7 +572,16 @@ function buildRivals(): BuiltWorld {
 function buildScience(): BuiltWorld {
   const root = new THREE.Group()
   const colliders: Collider[] = []
-  root.add(box(48, 0.4, 48, 0x5d4037, 0, -0.2, 0, 'studs'))
+  root.add(box(86, 0.4, 86, 0x3e2723, 0, -0.2, 0, 'studs'))
+  solid(root, colliders, 3, 0.4, 16, 0x8d6e63, -12, 0.3, -8, 'studs')
+  solid(root, colliders, 3, 0.4, 16, 0x8d6e63, 12, 0.3, -8, 'studs')
+  solid(root, colliders, 16, 0.4, 3, 0x8d6e63, 0, 0.3, -18, 'studs')
+  solid(root, colliders, 5, 0.5, 5, 0x40c4ff, -22, 0.25, 12, 'studs')
+  solid(root, colliders, 5, 0.5, 5, 0x76ff03, 22, 0.25, 12, 'studs')
+  solid(root, colliders, 5, 0.5, 5, 0xff7043, 0, 0.25, 24, 'studs')
+  root.add(box(0.8, 2.4, 0.8, 0x40c4ff, -22, 1.6, 12))
+  root.add(box(0.8, 2.4, 0.8, 0x76ff03, 22, 1.6, 12))
+  root.add(box(0.8, 2.4, 0.8, 0xff7043, 0, 1.6, 24))
   floorRing(root, 0xea80fc, 4.6)
   neonSign(root, 'BATTLE', 0x76ff03, 0, 6.2, -13)
   const colors = [0x40c4ff, 0x76ff03, 0xffd54f, 0x40c4ff, 0x76ff03, 0xffd54f]
@@ -508,6 +630,12 @@ function buildScience(): BuiltWorld {
     gravity: 22,
     pedestal: { x: 0, z: -10, top: 1.2 },
     fighter,
+    bounds: 40,
+    pads: [],
+    missions: [],
+    objective: { x: 0, z: 7.2, label: 'Absorb a Power Orb' },
+    rings: [],
+    spawnZones: [],
     update: () => undefined,
   }
 }

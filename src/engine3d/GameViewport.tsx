@@ -5,7 +5,7 @@ import { useAppState } from '../state/AppState'
 import type { AvatarLoadout } from '../types'
 import { createEngine } from './Engine'
 import { EMOTES, emoteById, type EmoteId } from './emotes'
-import type { CameraMode, CombatHud, EngineApi, HitFx, WorldId } from './types'
+import type { CameraMode, CombatHud, EngineApi, HitFx, MissionDef, WorldId } from './types'
 import './engine3d.css'
 
 export interface SolveChoice {
@@ -44,6 +44,9 @@ export interface GameViewportProps {
   intelHint?: string | null
   learnFact?: string | null
   onLearn?: (id: string) => void
+  mission?: MissionDef | null
+  onMission?: (id: string) => void
+  missionLocked?: boolean
 }
 
 export function GameViewport(props: GameViewportProps) {
@@ -54,7 +57,7 @@ export function GameViewport(props: GameViewportProps) {
   const stickPointer = useRef<number | null>(null)
   const { nickname, unlocked, playSfx } = useAppState()
   const mp = useMultiplayer()
-  const [cameraMode, setCameraMode] = useState<CameraMode>('first')
+  const [cameraMode, setCameraMode] = useState<CameraMode>('third')
   const [portraitHint, setPortraitHint] = useState(() => window.innerHeight > window.innerWidth)
   const [stick, setStick] = useState({ x: 0, y: 0 })
   const [emoteOpen, setEmoteOpen] = useState(false)
@@ -62,6 +65,7 @@ export function GameViewport(props: GameViewportProps) {
   const [respawnFlash, setRespawnFlash] = useState(false)
   const [learnCard, setLearnCard] = useState<string | null>(null)
   const [intelOpen, setIntelOpen] = useState(false)
+  const [compass, setCompass] = useState({ angle: 0, label: 'Explore', dist: 0 })
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -86,6 +90,10 @@ export function GameViewport(props: GameViewportProps) {
         setLearnCard(id)
         window.setTimeout(() => setLearnCard(null), 2600)
       },
+      onMission: (id) => {
+        playSfx('fanfare')
+        props.onMission?.(id)
+      },
     })
     startWorldMusic(props.worldId, props.soundEnabled)
     engineRef.current = engine
@@ -97,6 +105,7 @@ export function GameViewport(props: GameViewportProps) {
     }
     window.addEventListener('resize', onResize)
     engine.resize()
+    engine.setCameraMode('third')
     return () => {
       window.removeEventListener('resize', onResize)
       engine.dispose()
@@ -114,8 +123,20 @@ export function GameViewport(props: GameViewportProps) {
   }, [props.petSleeping])
 
   useEffect(() => {
-    engineRef.current?.setCombatPaused(Boolean(props.solve))
-  }, [props.solve])
+    engineRef.current?.setPetStage(props.petStage)
+  }, [props.petStage])
+
+  useEffect(() => {
+    engineRef.current?.setCombatPaused(Boolean(props.solve) || Boolean(props.missionLocked))
+  }, [props.solve, props.missionLocked])
+
+  useEffect(() => {
+    engineRef.current?.setMission(props.mission ?? null)
+    if (props.mission) {
+      engineRef.current?.hideFighter()
+      engineRef.current?.dropLoot()
+    }
+  }, [props.mission])
 
   useEffect(() => {
     if (props.combat) engineRef.current?.setCombatHud(props.combat)
@@ -139,6 +160,17 @@ export function GameViewport(props: GameViewportProps) {
     const id = window.setInterval(() => {
       const pose = engineRef.current?.getLocalPose()
       if (!pose) return
+      const objective = engineRef.current?.getObjective()
+      if (objective) {
+        const dx = objective.x - pose.x
+        const dz = objective.z - pose.z
+        const heading = Math.atan2(dx, -dz)
+        setCompass({
+          angle: ((heading - pose.yaw) * 180) / Math.PI,
+          label: objective.label,
+          dist: Math.round(Math.hypot(dx, dz)),
+        })
+      }
       mp.publishPose({
         ...pose,
         worldId: props.worldId,
@@ -212,7 +244,15 @@ export function GameViewport(props: GameViewportProps) {
   return (
     <div className="lb3d" data-testid={`world3d-${props.worldId}`}>
       <canvas ref={canvasRef} className="lb3d-canvas" data-testid="world3d-canvas" />
-      <div className="lb3d-crosshair" aria-hidden="true" />
+      {cameraMode === 'first' ? <div className="lb3d-crosshair" aria-hidden="true" /> : null}
+      <div className="lb3d-compass" data-testid="world-compass">
+        <span className="lb3d-compass-arrow" style={{ transform: `rotate(${compass.angle}deg)` }}>
+          ▲
+        </span>
+        <small>
+          {compass.label} · {compass.dist}m
+        </small>
+      </div>
       {respawnFlash ? <div className="lb3d-respawn-flash" data-testid="respawn-flash" /> : null}
 
       <div className="lb3d-top-left">
@@ -235,14 +275,14 @@ export function GameViewport(props: GameViewportProps) {
           className="lb3d-icon"
           type="button"
           data-testid="camera-toggle"
-          aria-label="Toggle camera"
+          aria-label={cameraMode === 'third' ? 'Switch to first person' : 'Switch to third person'}
           onClick={() => {
             const next = cameraMode === 'first' ? 'third' : 'first'
             setCameraMode(next)
             engineRef.current?.setCameraMode(next)
           }}
         >
-          {cameraMode === 'first' ? '1' : '3'}
+          {cameraMode === 'third' ? '3P' : '1P'}
         </button>
         <button className="lb3d-icon" type="button" data-testid="fullscreen-btn" aria-label="Landscape fullscreen" onClick={() => void goLandscape()}>
           ⛶
@@ -364,6 +404,19 @@ export function GameViewport(props: GameViewportProps) {
               {action.label}
             </button>
           ))}
+          {props.worldId === 'science' ? (
+            <button
+              className="lb3d-jump"
+              type="button"
+              data-testid="dash-btn"
+              onPointerDown={(event) => {
+                event.stopPropagation()
+                engineRef.current?.dash()
+              }}
+            >
+              DASH
+            </button>
+          ) : null}
           <button
             className="lb3d-jump"
             type="button"
@@ -382,6 +435,7 @@ export function GameViewport(props: GameViewportProps) {
             data-testid="action-btn"
             onPointerDown={(event) => {
               event.stopPropagation()
+              if (props.missionLocked) return
               props.onAction(engineRef.current?.getNearbyTarget()?.id ?? null)
             }}
           >
@@ -393,7 +447,7 @@ export function GameViewport(props: GameViewportProps) {
       {emoteOpen && !props.solve && !props.knockedOut ? (
         <div className="lb3d-emote-strip" data-testid="emote-strip">
           {EMOTES.map((emote) => {
-            const owned = unlocked.emotes.includes(emote.id)
+            const owned = unlocked.emotes.includes(emote.id) || emote.free
             return (
               <button
                 key={emote.id}

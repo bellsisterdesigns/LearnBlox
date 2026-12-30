@@ -9,6 +9,9 @@ import {
   type ReactNode,
 } from 'react'
 import { playSfx as emitSfx, unlockAudio } from '../audio'
+import { generateProblem } from '../games/math-brawl/mathGenerator'
+import { dayBand, mathDaysPlayed, takeDueReview, tickReview } from '../learn/mastery'
+import { mathTip } from '../learn/adaptive'
 import {
   applyEarn,
   applyQuestEvent,
@@ -63,6 +66,15 @@ interface AppStateValue extends SaveData {
   updateScience: (updater: (prev: ScienceSave) => ScienceSave) => void
   setPetSleeping: (sleeping: boolean) => void
   collectSecret: (world: SecretWorld, id: string) => boolean
+  mathDays: number
+  nextMathProblem: (grade: '3' | '4' | 'mix', topic: 'all' | 'muldiv' | 'addsub' | 'word', avoid?: string, snappy?: boolean) => {
+    prompt: string
+    answer: string
+    choices: string[]
+    kind: 'integer' | 'fraction'
+    tip?: string
+  }
+  recordMathAnswer: (problem: { prompt: string; answer: string; choices: string[]; kind: 'integer' | 'fraction' }, correct: boolean) => void
   weekendMultiplier: number
   evolutionEvent: { stage: number; name: string; bonus: number } | null
   clearEvolutionEvent: () => void
@@ -317,6 +329,48 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   )
 
   const pet = useMemo(() => petFromLifetime(save.stats.totalCoinsEarned), [save.stats.totalCoinsEarned])
+  const mathDays = mathDaysPlayed(save.mathMastery)
+
+  const nextMathProblem = useCallback(
+    (grade: '3' | '4' | 'mix', topic: 'all' | 'muldiv' | 'addsub' | 'word', avoid?: string, snappy = false) => {
+      const due = takeDueReview(save.mathMastery.review)
+      if (due.fact) {
+        setSave((prev) => ({ ...prev, mathMastery: { ...prev.mathMastery, review: due.rest } }))
+        return {
+          prompt: due.fact.prompt,
+          answer: due.fact.answer,
+          choices: due.fact.choices,
+          kind: due.fact.kind,
+          tip: mathTip(due.fact.prompt, due.fact.answer),
+        }
+      }
+      const mastered = Object.entries(save.mathMastery.hits).filter(([, hits]) => hits >= 2)
+      if (mastered.length && Math.random() < 0.22) {
+        const [prompt] = mastered[Math.floor(Math.random() * mastered.length)]
+        const generated = generateProblem(grade, topic, avoid, dayBand(mathDays), snappy)
+        if (generated.prompt !== prompt) {
+          // Keep repetition light: still generate a fresh nearby fact most of the time.
+        }
+      }
+      return generateProblem(grade, topic, avoid, dayBand(mathDays), snappy)
+    },
+    [mathDays, save.mathMastery.hits, save.mathMastery.review],
+  )
+
+  const recordMathAnswer = useCallback(
+    (problem: { prompt: string; answer: string; choices: string[]; kind: 'integer' | 'fraction' }, correct: boolean) => {
+      setSave((prev) => {
+        const review = tickReview(prev.mathMastery.review)
+        const hits = { ...prev.mathMastery.hits }
+        if (correct) hits[problem.prompt] = (hits[problem.prompt] ?? 0) + 1
+        else if (!review.some((fact) => fact.prompt === problem.prompt)) {
+          review.push({ ...problem, due: 3 })
+        }
+        return { ...prev, mathMastery: { ...prev.mathMastery, review, hits } }
+      })
+    },
+    [],
+  )
 
   const value = useMemo<AppStateValue>(
     () => ({
@@ -338,6 +392,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       updateScience,
       setPetSleeping,
       collectSecret,
+      mathDays,
+      nextMathProblem,
+      recordMathAnswer,
       weekendMultiplier: coinMultiplier(),
       evolutionEvent,
       clearEvolutionEvent,
@@ -368,6 +425,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       updateScience,
       setPetSleeping,
       collectSecret,
+      mathDays,
+      nextMathProblem,
+      recordMathAnswer,
       evolutionEvent,
       clearEvolutionEvent,
       profileIndex,

@@ -1,3 +1,4 @@
+import { markMathDay } from './learn/mastery'
 import type { DailyQuestId, DailyState, QuestEvent, SaveData, StreakState } from './types'
 
 export const DAILY_QUESTS: {
@@ -86,8 +87,9 @@ export function syncCalendar(save: SaveData, today = localDateKey()): SaveData {
       lastVisitDate: today,
     }
   }
-  if (daily === save.daily && streak === save.streak && secrets === save.secrets) return save
-  return { ...save, daily, streak, secrets }
+  const mathMastery = markMathDay(save.mathMastery, today)
+  if (daily === save.daily && streak === save.streak && secrets === save.secrets && mathMastery === save.mathMastery) return save
+  return { ...save, daily, streak, secrets, mathMastery }
 }
 
 export function applyQuestEvent(daily: DailyState, event: QuestEvent, amount = 1): DailyState {

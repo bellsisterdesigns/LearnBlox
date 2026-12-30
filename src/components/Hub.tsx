@@ -25,7 +25,7 @@ export function Hub({
   onOpenPet: () => void
   mode?: 'discover' | 'quests'
 }) {
-  const { stats, playSfx, daily, streak, claimQuest, claimStreak, pet } = useAppState()
+  const { stats, playSfx, daily, streak, claimQuest, claimStreak, pet, avatar } = useAppState()
   const [sheet, setSheet] = useState<GameDefinition | null>(null)
   const today = localDateKey()
   const streakClaimed = streak.lastClaimDate === today
@@ -63,7 +63,7 @@ export function Hub({
               if (game.status === 'playable') setSheet(game)
             }}
           >
-            <GameThumb id={game.id} />
+            <GameThumb id={game.id} avatar={avatar} petStage={pet.stage} />
             <strong>{game.title}</strong>
             <span className="game-meta">
               <span>👍 {RATINGS[game.id] ?? '95%'}</span>
@@ -108,7 +108,7 @@ export function Hub({
               ▶ Play
             </button>
             <p>{sheet.tagline}</p>
-            <GameThumb id={sheet.id} />
+            <GameThumb id={sheet.id} avatar={avatar} petStage={pet.stage} />
             <button className="chunk-btn ghost" type="button" onClick={() => setSheet(null)}>
               Close
             </button>
