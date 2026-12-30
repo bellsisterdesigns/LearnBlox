@@ -106,16 +106,36 @@ function stairs(root: THREE.Group, colliders: Collider[], x: number, z: number, 
   }
 }
 
-function backdrop(root: THREE.Group, color: number, accent: number) {
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2
-    const r = 28 + (i % 3)
-    root.add(box(3 + (i % 3), 6 + (i % 4) * 2, 3, color, Math.cos(a) * r, 3, Math.sin(a) * r, 'studs'))
-    root.add(box(0.3, 4, 0.3, accent, Math.cos(a) * (r - 2), 2, Math.sin(a) * (r - 2)))
+function cloud(root: THREE.Group, x: number, y: number, z: number) {
+  root.add(box(2.6, 0.8, 1.4, 0xffffff, x, y, z))
+  root.add(box(1.4, 0.7, 1.1, 0xf5f5f5, x + 1.1, y + 0.25, z))
+  root.add(box(1.2, 0.6, 1, 0xffffff, x - 1.1, y + 0.15, z + 0.2))
+}
+
+function palm(root: THREE.Group, x: number, z: number) {
+  root.add(box(0.35, 2.6, 0.35, 0x6d4c41, x, 1.3, z))
+  root.add(box(2.2, 0.22, 0.45, 0x43a047, x, 2.7, z))
+  root.add(box(0.45, 0.22, 2.2, 0x66bb6a, x, 2.7, z))
+}
+
+function steppedPyramid(root: THREE.Group, colliders: Collider[], x: number, z: number, steps: number, color: number) {
+  for (let i = 0; i < steps; i++) {
+    const size = 10 - i * 1.35
+    const h = 1.15
+    solid(root, colliders, size, h, size, color, x, 0.55 + i * h, z, 'sand')
   }
-  for (let i = 0; i < 6; i++) {
-    root.add(box(2.4, 0.7, 1.2, 0xffffff, -12 + i * 5, 9 + (i % 2), -22 - (i % 3)))
-  }
+}
+
+function floodlight(root: THREE.Group, x: number, z: number) {
+  root.add(box(0.45, 9, 0.45, 0xcfd8dc, x, 4.5, z, 'metal'))
+  root.add(box(1.8, 0.35, 1.2, 0xfff59d, x, 9.1, z))
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(2.4, 5.5, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfff59d, transparent: true, opacity: 0.18, side: THREE.DoubleSide }),
+  )
+  cone.position.set(x, 6.2, z + 1.4)
+  cone.rotation.x = Math.PI
+  root.add(cone)
 }
 
 function makeFighter(name: string, color: number, x: number, y: number, z: number, boss = false, face: 'enemy' | 'boss' | 'robot' | 'visor' = 'enemy'): WorldFighter {
@@ -167,12 +187,22 @@ function buildMath(): BuiltWorld {
   root.add(box(16, 0.08, 16, 0xe53935, 0, 0.04, -2, 'arena'))
   floorRing(root, 0xffd54f, 5.2)
   neonSign(root, 'ARENA', 0xffd54f, 0, 6.2, -14)
-  backdrop(root, 0x1e88e5, 0xffd54f)
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2
-    solid(root, colliders, 1.4, 1.2, 1.4, 0x29b6f6, Math.cos(a) * 16, 0.6, Math.sin(a) * 16, 'studs')
-    root.add(box(1.1, 0.7, 0.7, i % 2 ? 0xff7043 : 0x7c4dff, Math.cos(a) * 18.5, 2.4, Math.sin(a) * 18.5))
+  cloud(root, -10, 10, -18)
+  cloud(root, 8, 11, -20)
+  cloud(root, 0, 12, 16)
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2
+    const x = Math.cos(a) * 17
+    const z = Math.sin(a) * 17
+    solid(root, colliders, 2.2, 1.1, 1.6, i % 2 ? 0x1e88e5 : 0xe53935, x, 0.55, z, 'studs')
+    solid(root, colliders, 2.2, 1.1, 1.6, i % 2 ? 0x29b6f6 : 0xff7043, x * 1.12, 1.65, z * 1.12, 'studs')
+    root.add(box(0.55, 0.7, 0.4, i % 3 ? 0xffe0b2 : 0xffcc80, x * 1.12, 2.45, z * 1.12))
+    root.add(box(0.18, 1.4, 0.7, i % 2 ? 0xffd54f : 0x76ff03, x * 0.92, 2.2, z * 0.92))
   }
+  floodlight(root, -15, -15)
+  floodlight(root, 15, -15)
+  floodlight(root, -15, 15)
+  floodlight(root, 15, 15)
   solid(root, colliders, 3.2, 1.2, 3.2, 0x66bb6a, 4.4, 0.6, 4.6, 'grass')
   stairs(root, colliders, -6.5, -2, 3, 0xffca28, 'studs')
   solid(root, colliders, 3.4, 1.2, 3.4, 0x29b6f6, -6.5, 0.6, -5.4, 'studs')
@@ -216,33 +246,52 @@ function buildHistory(eraId: string): BuiltWorld {
   root.add(box(52, 0.4, 52, pal.ground, 0, -0.2, 0, pal.kind))
   floorRing(root, pal.accent, 3.6)
   neonSign(root, pal.sign, pal.accent, 0, 6, -12)
-  backdrop(root, pal.accent, 0xffffff)
   if (eraId === 'egypt') {
-    solid(root, colliders, 6, 1.4, 6, pal.accent, -8, 0.7, -8, 'sand')
-    stairs(root, colliders, -8, -4.2, 3, 0xffe082, 'sand')
-    root.add(box(0.5, 3.2, 0.5, 0x6d4c41, 6, 1.6, -6))
-    root.add(box(2.4, 0.5, 2.4, 0x43a047, 6, 3.3, -6))
-    root.add(box(0.4, 4, 0.4, 0xffd54f, 10, 2, -10))
+    steppedPyramid(root, colliders, -11, -15, 6, 0xf0c14b)
+    steppedPyramid(root, colliders, 9, -17, 4, 0xffd54f)
+    stairs(root, colliders, -11, -8.6, 3, 0xffe082, 'sand')
+    root.add(box(0.45, 5.2, 0.45, 0xffd54f, -4, 2.6, -12))
+    root.add(box(0.45, 5.2, 0.45, 0xffc107, 4.5, 2.6, -12))
+    palm(root, 7, -6)
+    palm(root, -6, -5)
+    palm(root, 12, 2)
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 16), mat(0xfff176, { emissive: 0xffa000 }))
+    sun.position.set(14, 12, -18)
+    root.add(sun)
   } else if (eraId === 'knights') {
-    solid(root, colliders, 8, 1.5, 6, pal.accent, 0, 0.75, -10, 'brick')
-    stairs(root, colliders, 0, -6.2, 3, 0xb0bec5, 'brick')
-    solid(root, colliders, 2.2, 1.5, 2.2, 0x90a4ae, -7, 0.75, -8, 'brick')
-    solid(root, colliders, 2.2, 1.5, 2.2, 0x90a4ae, 7, 0.75, -8, 'brick')
+    solid(root, colliders, 12, 1.5, 2, 0x90a4ae, 0, 0.75, -14, 'brick')
+    solid(root, colliders, 2.4, 7, 2.4, 0x78909c, -6, 3.5, -14, 'brick')
+    solid(root, colliders, 2.4, 7, 2.4, 0x78909c, 6, 3.5, -14, 'brick')
+    stairs(root, colliders, 0, -10.2, 3, 0xb0bec5, 'brick')
+    for (let i = -5; i <= 5; i++) root.add(box(0.7, 0.8, 0.7, 0xb0bec5, i * 1.1, 1.9, -13))
+    root.add(box(0.15, 2.2, 1.2, 0xe53935, -6, 7.4, -14))
+    root.add(box(0.15, 2.2, 1.2, 0x1e88e5, 6, 7.4, -14))
   } else if (eraId === 'revolution') {
-    solid(root, colliders, 8, 1.5, 6, 0xffccbc, 0, 0.75, -10, 'brick')
-    stairs(root, colliders, 0, -6.2, 3, 0xffab91, 'brick')
+    solid(root, colliders, 10, 4.2, 6, 0xb71c1c, 0, 2.1, -14, 'brick')
+    stairs(root, colliders, 0, -9.6, 3, 0xffab91, 'brick')
+    solid(root, colliders, 2.2, 7.5, 2.2, 0xefebe9, 6.5, 3.75, -14, 'brick')
+    root.add(box(1.4, 0.4, 1.4, 0xffd54f, 6.5, 7.7, -14))
     root.add(box(0.3, 3, 0.3, 0x5d4037, -6, 1.5, 2))
     root.add(box(0.7, 0.4, 0.7, 0xfff176, -6, 3.1, 2))
   } else if (eraId === 'west') {
-    solid(root, colliders, 7, 1.4, 5, 0xa1887f, 0, 0.7, -9, 'wood')
-    stairs(root, colliders, 0, -5.6, 3, 0x8d6e63, 'wood')
-    root.add(box(0.4, 2.2, 0.4, 0x7cb342, -10, 1.1, -4))
-    root.add(box(1.2, 0.4, 1.2, 0x558b2f, -10, 2.3, -4))
+    solid(root, colliders, 8, 3.2, 5, 0x8d6e63, 0, 1.6, -13, 'wood')
+    stairs(root, colliders, 0, -9.2, 3, 0xa1887f, 'wood')
+    root.add(box(8.4, 0.3, 1.4, 0x6d4c41, 0, 3.4, -10.4))
+    root.add(box(2.2, 0.8, 0.2, 0xffd54f, 0, 2.8, -10.4))
+    root.add(box(0.45, 2.4, 0.45, 0x7cb342, -10, 1.2, -4))
+    root.add(box(1.3, 0.35, 0.35, 0x558b2f, -10, 2.1, -4))
+    root.add(box(0.4, 1.8, 0.4, 0x66bb6a, 11, 0.9, -6))
   } else {
     solid(root, colliders, 3.2, 1.1, 3.2, 0x90a4ae, -6, 0.55, -6, 'lunar')
     solid(root, colliders, 3.2, 1.1, 3.2, 0x78909c, 7, 0.55, -4, 'lunar')
-    root.add(box(1.6, 1.8, 1.6, 0xeceff1, 4, 0.9, -8))
-    root.add(box(2.6, 2.6, 2.6, 0x29b6f6, 14, 11, -16))
+    root.add(box(2.2, 1.4, 2.2, 0xffd54f, 3, 1.3, -12))
+    root.add(box(0.18, 1.6, 0.18, 0xffc107, 2.1, 0.8, -11.2))
+    root.add(box(0.18, 1.6, 0.18, 0xffc107, 3.9, 0.8, -11.2))
+    root.add(box(0.18, 1.6, 0.18, 0xffc107, 2.1, 0.8, -12.8))
+    root.add(box(0.18, 1.6, 0.18, 0xffc107, 3.9, 0.8, -12.8))
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(3.4, 18, 18), mat(0x29b6f6, { emissive: 0x0d47a1 }))
+    earth.position.set(14, 12, -18)
+    root.add(earth)
   }
   const portal = new THREE.Group()
   portal.add(box(2.4, 3.2, 0.4, 0x7c4dff, 0, 1.6, -2))
@@ -287,21 +336,53 @@ function buildRocket(planetId: string, rocketPower: number): BuiltWorld {
   const root = new THREE.Group()
   const colliders: Collider[] = []
   const onPlanet = planetId !== 'launchpad'
-  root.add(box(52, 0.4, 52, onPlanet ? 0x7e57c2 : 0x546e7a, 0, -0.2, 0, onPlanet ? 'studs' : 'hazard'))
-  floorRing(root, 0x40c4ff, 4)
+  root.add(box(52, 0.4, 52, onPlanet ? 0x7e57c2 : 0x37474f, 0, -0.2, 0, onPlanet ? 'studs' : 'metal'))
+  floorRing(root, 0x00e5ff, 4.4)
+  root.add(box(9.2, 0.08, 0.28, 0xf9a825, 0, 0.06, 4.6))
+  root.add(box(9.2, 0.08, 0.28, 0x212121, 0, 0.06, -4.6))
   neonSign(root, onPlanet ? 'MINE' : 'LAUNCH', 0x40c4ff, 0, 6.4, -12)
-  backdrop(root, 0x1a237e, 0x40c4ff)
-  root.add(box(3.2, 3.2, 3.2, 0xff7043, 16, 12, -18))
-  root.add(box(2.2, 2.2, 2.2, 0x29b6f6, -15, 10, -16))
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 16), mat(0xfff176, { emissive: 0xff8f00 }))
+  sun.position.set(-16, 13, -20)
+  root.add(sun)
+  const mars = new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 14), mat(0xef5350, { emissive: 0x7f0000 }))
+  mars.position.set(15, 11, -18)
+  root.add(mars)
+  const saturn = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 14), mat(0xffe082, { emissive: 0xf9a825 }))
+  saturn.position.set(10, 14, -16)
+  root.add(saturn)
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.12, 8, 24), new THREE.MeshBasicMaterial({ color: 0xfff8e1 }))
+  ring.position.copy(saturn.position)
+  ring.rotation.x = 1.1
+  root.add(ring)
   solid(root, colliders, 1.2, 1.5, 1.2, 0xcfd8dc, -6, 0.75, 2, 'metal')
   stairs(root, colliders, -6, 4.2, 3, 0x90a4ae, 'metal')
   const rocket = new THREE.Group()
-  const height = 4 + rocketPower * 0.25
-  rocket.add(box(1.4, height, 1.4, 0x90caf9, 0, height / 2, 0, 'metal'))
-  rocket.add(box(1.5, 0.6, 1.5, 0xeceff1, 0, height + 0.2, 0))
-  rocket.add(box(0.5, 0.8 + rocketPower * 0.08, 0.5, 0xff7043, 0, 0.3, 0))
+  const height = 7.2 + rocketPower * 0.28
+  rocket.add(box(1.7, height, 1.7, 0xf5f5f5, 0, height / 2, 0, 'metal'))
+  rocket.add(box(1.75, height * 0.28, 1.75, 0xe53935, 0, height * 0.72, 0))
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.8, 8), mat(0xe53935))
+  nose.position.set(0, height + 0.9, 0)
+  rocket.add(nose)
+  const windowPane = box(0.55, 0.55, 0.12, 0x00e5ff, 0, height * 0.62, 0.9)
+  windowPane.material = mat(0x00e5ff, { emissive: 0x00bcd4 })
+  rocket.add(windowPane)
+  for (const side of [-1, 1]) {
+    const fin = box(0.12, 1.6, 1.3, 0xe53935, side * 1.15, 1.1, 0)
+    fin.rotation.z = side * 0.45
+    rocket.add(fin)
+  }
+  rocket.add(box(0.7, 0.5, 0.7, 0xff6d00, 0, 0.2, 0))
+  if (rocketPower > 2) {
+    rocket.add(box(0.45, 2.4, 0.45, 0xeceff1, -1.3, 1.4, 0))
+    rocket.add(box(0.45, 2.4, 0.45, 0xeceff1, 1.3, 1.4, 0))
+  }
+  if (rocketPower > 4) rocket.add(box(0.8, 0.18, 0.8, 0x40c4ff, 0, height * 0.4, 1.05))
   rocket.position.set(0, 0, -2)
   root.add(rocket)
+  for (let y = 0.6; y < 8; y += 1.1) {
+    root.add(box(0.18, 1.1, 0.18, 0xb0bec5, -3.4, y, -2, 'metal'))
+    root.add(box(1.6, 0.1, 0.1, 0x90a4ae, -2.6, y, -2))
+  }
   const crystal = box(1, 1.4, 1, 0x40c4ff, 7, 1.5, -6)
   crystal.material = mat(0x40c4ff, { emissive: 0x01579b })
   root.add(crystal)
@@ -340,9 +421,17 @@ function buildRivals(): BuiltWorld {
   root.add(box(48, 0.4, 48, 0x1a237e, 0, -0.2, 0, 'neon'))
   floorRing(root, 0x00e5ff, 4.4)
   neonSign(root, 'DUELS', 0xff4fd8, 0, 6.2, -13)
-  backdrop(root, 0x311b92, 0x00e5ff)
+  root.add(box(0.18, 5.5, 0.18, 0x00e5ff, -3.2, 2.75, -12))
+  root.add(box(0.18, 5.5, 0.18, 0xff4fd8, 3.2, 2.75, -12))
+  root.add(box(6.8, 0.22, 0.22, 0x00e5ff, 0, 5.5, -12))
+  for (const x of [-16, 16]) {
+    solid(root, colliders, 1.2, 2.4, 18, 0x311b92, x, 1.2, -2, 'neon')
+    root.add(box(0.12, 0.12, 16, 0x00e5ff, x > 0 ? x - 0.7 : x + 0.7, 2.5, -2))
+  }
   solid(root, colliders, 2.4, 1.3, 2.4, 0x7c4dff, -5, 0.65, 0, 'neon')
   solid(root, colliders, 2.4, 1.3, 2.4, 0x00bcd4, 5, 0.65, -2, 'neon')
+  root.add(box(2.5, 0.08, 2.5, 0xff4fd8, -5, 1.34, 0))
+  root.add(box(2.5, 0.08, 2.5, 0x00e5ff, 5, 1.34, -2))
   stairs(root, colliders, 0, -5.2, 3, 0x5c6bc0, 'neon')
   solid(root, colliders, 3, 1.2, 3, 0x3949ab, 0, 0.6, -8.4, 'neon')
   const fighter = makeFighter('Rival Bot', 0x7c4dff, 0, 0, -6, false, 'visor')
@@ -373,11 +462,26 @@ function buildScience(): BuiltWorld {
   root.add(box(48, 0.4, 48, 0x5d4037, 0, -0.2, 0, 'studs'))
   floorRing(root, 0xea80fc, 4.6)
   neonSign(root, 'BATTLE', 0x76ff03, 0, 6.2, -13)
-  backdrop(root, 0x4a148c, 0xea80fc)
-  const colors = [0x7c4dff, 0x40c4ff, 0x76ff03, 0xff7043, 0xffd54f, 0xff4fd8]
+  const colors = [0x40c4ff, 0x76ff03, 0xffd54f, 0x40c4ff, 0x76ff03, 0xffd54f]
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2
-    solid(root, colliders, 1.2, 1.5, 1.2, colors[i], Math.cos(a) * 9, 0.75, Math.sin(a) * 9 - 2, 'studs')
+    const x = Math.cos(a) * 9
+    const z = Math.sin(a) * 9 - 2
+    solid(root, colliders, 1.1, 5.4, 1.1, colors[i], x, 2.7, z, 'studs')
+    const crystal = box(0.7, 1.2, 0.7, colors[i], x, 5.8, z)
+    crystal.material = mat(colors[i], { emissive: colors[i] })
+    root.add(crystal)
+    const orbit = new THREE.Mesh(
+      new THREE.TorusGeometry(1.15, 0.06, 8, 20),
+      new THREE.MeshBasicMaterial({ color: colors[i] }),
+    )
+    orbit.position.set(x, 4.4, z)
+    orbit.rotation.x = 1.2
+    root.add(orbit)
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2
+    root.add(box(2.4, 0.7, 2.2, 0x4e342e, Math.cos(a) * 20, 5 + (i % 3), Math.sin(a) * 20, 'studs'))
   }
   stairs(root, colliders, 0, -6.4, 3, 0xffcc80, 'studs')
   solid(root, colliders, 4, 1.2, 4, 0x8d6e63, 0, 0.6, -10, 'studs')

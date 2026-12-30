@@ -142,7 +142,6 @@ async function main() {
   await page.getByTestId('action-btn').waitFor()
   const after = Number((await page.getByTestId('world-coins').innerText()).replace(/\D/g, ''))
   if (after <= before) throw new Error('Math coins did not increase after a correct punch')
-  await page.screenshot({ path: '/opt/cursor/artifacts/world1_math_brawl.png' })
 
   for (let miss = 0; miss < 8; miss++) {
     if (await page.getByTestId('ko-overlay').count()) break
@@ -191,6 +190,7 @@ async function main() {
   await page.getByTestId('learn-card').waitFor({ timeout: 8000 })
   await page.getByTestId('action-btn').dispatchEvent('pointerdown')
   await page.getByTestId('quick-solve').waitFor()
+  if (await page.getByTestId('learn-card').count()) throw new Error('History intel banner spoiled the question')
   await page.screenshot({ path: '/opt/cursor/artifacts/world2_history.png' })
   await page.getByTestId('world-hub').click()
 
@@ -200,6 +200,7 @@ async function main() {
   await page.getByTestId('learn-card').waitFor({ timeout: 8000 })
   await page.getByTestId('action-btn').dispatchEvent('pointerdown')
   await page.getByTestId('quick-solve').waitFor()
+  if (await page.getByTestId('learn-card').count()) throw new Error('Rocket intel banner spoiled the question')
   await page.screenshot({ path: '/opt/cursor/artifacts/world3_rocket.png' })
   await page.getByTestId('world-hub').click()
 
@@ -221,6 +222,7 @@ async function main() {
   await page.getByTestId('learn-card').waitFor({ timeout: 8000 })
   await page.getByTestId('action-btn').dispatchEvent('pointerdown')
   await page.getByTestId('quick-solve').waitFor()
+  if (await page.getByTestId('learn-card').count()) throw new Error('Science intel banner spoiled the question')
   await page.screenshot({ path: '/opt/cursor/artifacts/world5_science.png' })
 
   if (consoleErrors.length) throw new Error(`Console errors:\n${consoleErrors.join('\n')}`)

@@ -411,7 +411,7 @@ export function GameViewport(props: GameViewportProps) {
         </div>
       ) : null}
 
-      {learnCard ? (
+      {learnCard && !props.solve ? (
         <div className="lb3d-learn" data-testid="learn-card">
           {props.learnFact ?? 'Intel absorbed! Use it in the next challenge.'}
         </div>
