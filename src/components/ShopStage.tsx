@@ -111,8 +111,15 @@ export function ShopStage({
         emoteT += dt
         const duration = def?.duration ?? 1.6
         applyEmote(player, emoteRef.current, emoteT % duration, duration)
+        if (emoteRef.current === 'backflip') {
+          const theta = player.rotation.x
+          player.position.y = 0.28 + 1.15 * (1 - Math.cos(theta)) + Number(player.userData.emoteBob ?? 0)
+        } else {
+          player.position.y = 0.28
+        }
       } else {
         player.rotation.x = 0
+        player.position.y = 0.28
         swingLimbs(player, time, false)
       }
       camera.position.set(3.8, 2.7, 5.8)

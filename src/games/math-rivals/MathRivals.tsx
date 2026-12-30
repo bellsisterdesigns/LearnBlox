@@ -170,8 +170,10 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
     setBeam(hyperReady ? 'SUPER TAG!' : fast ? 'STREAK!' : 'LOCKED ON!')
     setRivalShield((hp) => {
       const next = Math.max(0, hp - dmg)
-      if (next <= 0) finishRound(true)
-      else nextProblem()
+      if (next <= 0) {
+        engineRef.current?.playFinisher('beam')
+        window.setTimeout(() => finishRound(true), 1800)
+      } else nextProblem()
       return next
     })
   }
@@ -257,6 +259,10 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
         }}
         onTag={() => {
           if (!over && playerShield > 0) setSolveOpen(true)
+        }}
+        onPortal={(id) => {
+          setBeam(id === 'showdown' ? 'SHOWDOWN PAD!' : 'BACK TO DUEL')
+          if (id === 'showdown') ctx.addCoins(8)
         }}
         onAction={(_target, extra) => {
           if (over || playerShield <= 0) return

@@ -2,6 +2,19 @@ import { chromium } from 'playwright'
 
 const BASE = process.env.PREVIEW_URL ?? 'http://127.0.0.1:4173/'
 
+async function assertAspect(page, label) {
+  const info = await page.getByTestId('world3d-canvas').evaluate((node) => {
+    const el = node
+    const css = el.clientWidth / Math.max(1, el.clientHeight)
+    const buffer = el.width / Math.max(1, el.height)
+    const camera = window.__lb3d?.cameraAspect ?? 0
+    return { css, buffer, camera, cw: el.clientWidth, ch: el.clientHeight }
+  })
+  if (Math.abs(info.css - info.buffer) > 0.03 || Math.abs(info.css - info.camera) > 0.03) {
+    throw new Error(`${label} canvas aspect squished: ${JSON.stringify(info)}`)
+  }
+}
+
 async function canvasOk(page, label) {
   const canvas = page.getByTestId('world3d-canvas')
   await canvas.waitFor()
@@ -99,7 +112,14 @@ async function main() {
   if (Math.abs((mathCam?.facing ?? 0) - Math.PI) > 0.25) throw new Error(`Math spawn should face into the arena: ${JSON.stringify(mathCam)}`)
   if (!((mathCam?.cameraZ ?? 0) > (mathCam?.z ?? 0))) throw new Error(`Math camera should sit behind the player: ${JSON.stringify(mathCam)}`)
   if ((await page.getByTestId('camera-toggle').innerText()).trim() !== '3P') throw new Error('Camera toggle should read 3P')
+  await assertAspect(page, 'math-landscape')
   await page.screenshot({ path: '/opt/cursor/artifacts/world1_math_brawl.png' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(400)
+  await assertAspect(page, 'math-portrait')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.waitForTimeout(400)
+  await assertAspect(page, 'math-rotate-landscape')
   await page.getByTestId('thumbstick').waitFor()
   await page.getByTestId('emote-btn').click()
   await page.getByTestId('emote-wave').click()
@@ -230,6 +250,7 @@ async function main() {
   }
   if (Math.abs((rivalsCam?.facing ?? 0) - Math.PI) > 0.25) throw new Error(`Rivals spawn should face into the arena: ${JSON.stringify(rivalsCam)}`)
   if (!((rivalsCam?.cameraZ ?? 0) > (rivalsCam?.z ?? 0))) throw new Error(`Rivals camera should sit behind the player: ${JSON.stringify(rivalsCam)}`)
+  await assertAspect(page, 'rivals-landscape')
   await page.screenshot({ path: '/opt/cursor/artifacts/world4_rivals.png' })
   await page.evaluate(() => window.__lb3d.warp(0, 0, -4.2))
   await page.getByTestId('action-btn').dispatchEvent('pointerdown')

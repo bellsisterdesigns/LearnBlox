@@ -87,14 +87,12 @@ export function BlockyAvatar({ avatar, size = 72, pose = 'idle', title = 'Blocky
           )}
         </g>
       ) : null}
-      <ellipse cx="33" cy="29" rx="3.4" ry="4" fill={hurt ? '#b71c1c' : '#1a237e'} />
-      <ellipse cx="47" cy="29" rx="3.4" ry="4" fill={hurt ? '#b71c1c' : '#1a237e'} />
-      <circle cx="34.2" cy="27.6" r="1.1" fill="#fff" />
-      <circle cx="48.2" cy="27.6" r="1.1" fill="#fff" />
+      <ellipse cx="33" cy="29" rx="2.2" ry="4.4" fill={hurt ? '#b71c1c' : '#111111'} />
+      <ellipse cx="47" cy="29" rx="2.2" ry="4.4" fill={hurt ? '#b71c1c' : '#111111'} />
       {hurt ? (
         <rect x="32" y="38" width="16" height="3" rx="1" fill="#6d4c41" />
       ) : (
-        <path d="M31 37 Q40 44 49 37" fill="none" stroke="#ef6c00" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M31 37 Q40 43 49 37" fill="none" stroke="#111111" strokeWidth="1.8" strokeLinecap="round" />
       )}
       <Hat hat={avatar.hat} />
     </svg>

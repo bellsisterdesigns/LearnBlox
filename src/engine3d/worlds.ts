@@ -39,6 +39,7 @@ export interface BuiltWorld {
   trophy?: THREE.Object3D | null
   crown?: { mesh: THREE.Object3D; x: number; y: number; z: number } | null
   cover?: { x: number; z: number }[]
+  portals?: { id: string; label: string; x: number; y: number; z: number; r: number; tx: number; ty: number; tz: number }[]
   update: (dt: number, time: number) => void
 }
 
@@ -165,8 +166,20 @@ function makeDrone(root: THREE.Group, drones: WorldDrone[], id: string, x: numbe
   drones.push({ id, mesh, hp: 1 })
 }
 
-function emptyExtras(): Pick<BuiltWorld, 'crates' | 'orbs' | 'drones' | 'flags' | 'trophy' | 'crown' | 'cover'> {
-  return { crates: [], orbs: [], drones: [], flags: [], trophy: null, crown: null, cover: [] }
+function emptyExtras(): Pick<BuiltWorld, 'crates' | 'orbs' | 'drones' | 'flags' | 'trophy' | 'crown' | 'cover' | 'portals'> {
+  return { crates: [], orbs: [], drones: [], flags: [], trophy: null, crown: null, cover: [], portals: [] }
+}
+
+function energyCurtain(root: THREE.Group, color: number, x: number, y: number, z: number) {
+  const curtain = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.6, 4.4),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.38, side: THREE.DoubleSide }),
+  )
+  curtain.position.set(x, y, z)
+  curtain.userData.curtain = true
+  root.add(curtain)
+  glowHalo(root, color, x, y, z, 1.3)
+  return curtain
 }
 
 function addCoins(root: THREE.Group, spots: [number, number, number][]) {
@@ -315,6 +328,7 @@ export function buildWorld(
   filled.drones = filled.drones ?? []
   filled.flags = filled.flags ?? []
   filled.cover = filled.cover ?? []
+  filled.portals = filled.portals ?? []
   return addSpawnPad(filled)
 }
 
@@ -338,6 +352,10 @@ function buildMath(): BuiltWorld {
   palm(root, 26, -20)
   floorRing(root, 0xffd54f, 5.2)
   neonSign(root, 'ARENA', 0xffd54f, 0, 6.2, -14)
+  root.add(box(0.22, 5.2, 0.22, 0xffd54f, -2.6, 2.6, -14, 'neon'))
+  root.add(box(0.22, 5.2, 0.22, 0xffd54f, 2.6, 2.6, -14, 'neon'))
+  root.add(box(5.4, 0.22, 0.22, 0xfff176, 0, 5.2, -14, 'neon'))
+  const arenaCurtain = energyCurtain(root, 0x40c4ff, 0, 2.5, -14)
   cloud(root, -10, 10, -18)
   cloud(root, 8, 11, -20)
   cloud(root, 0, 12, 16)
@@ -398,6 +416,9 @@ function buildMath(): BuiltWorld {
   makeCrate(root, crates, 'crate-2', 6.4, 0, 1.2, 0xff7043)
   makeCrate(root, crates, 'crate-3', -10, 0, -2, 0x29b6f6)
   makeCrate(root, crates, 'crate-4', 8.5, 0, 8, 0xffd54f)
+  makeCrate(root, crates, 'crate-5', -22, 0, -12, 0xffca28)
+  makeCrate(root, crates, 'crate-6', 22, 0, 12, 0x29b6f6)
+  makeCrate(root, crates, 'crate-7', 0, 1.2, 24, 0xffd54f)
   makeOrb(root, orbs, 'orb-magnet', 'magnet', -2.4, 1.2, 2.2)
   makeOrb(root, orbs, 'orb-speed', 'speed', 3.2, 1.2, -1.4)
   makeOrb(root, orbs, 'orb-shield', 'shield', 0, 1.2, -6)
@@ -413,6 +434,23 @@ function buildMath(): BuiltWorld {
   glowHalo(root, 0xffd54f, 2.6, 8.8, -4.4, 0.7)
   root.add(box(1.3, 1.1, 1.1, 0xffc107, 10, 3.85, -14))
   glowHalo(root, 0xffd54f, 10, 4.1, -14, 0.8)
+  solid(root, colliders, 12, 1.2, 12, 0x5c6bc0, 0, 0.6, 24, 'studs')
+  solid(root, colliders, 12.4, 2.4, 0.4, 0xffd54f, 0, 2.2, 29.6, 'studs')
+  solid(root, colliders, 0.4, 2.4, 12, 0x1e88e5, -6, 2.2, 24, 'studs')
+  solid(root, colliders, 0.4, 2.4, 12, 0xe53935, 6, 2.2, 24, 'studs')
+  neonSign(root, 'CHAMPS RING', 0xfff176, 0, 4.6, 29.2, 7.2)
+  root.add(box(0.2, 4.2, 0.2, 0x76ff03, -2.2, 3.3, 27.2, 'neon'))
+  root.add(box(0.2, 4.2, 0.2, 0x76ff03, 2.2, 3.3, 27.2, 'neon'))
+  root.add(box(4.6, 0.2, 0.2, 0x76ff03, 0, 5.4, 27.2, 'neon'))
+  const returnCurtain = energyCurtain(root, 0x76ff03, 0, 3.2, 27.2)
+  neonSign(root, 'RETURN', 0x76ff03, 0, 5.8, 27.2, 4.6)
+  root.add(box(1.8, 0.16, 1.8, 0x69f0ae, -18, 0.1, 16))
+  root.add(box(1.8, 0.16, 1.8, 0x69f0ae, -15, 0.1, 18))
+  solid(root, colliders, 2.4, 0.35, 2.4, 0xfff176, 18, 3.2, -20, 'studs')
+  solid(root, colliders, 2.4, 0.35, 2.4, 0xffca28, 15.2, 4.4, -22, 'studs')
+  solid(root, colliders, 2.6, 0.4, 2.6, 0xffc107, 12, 5.6, -24, 'studs')
+  root.add(box(1.1, 0.9, 0.9, 0xffc107, 12, 6.3, -24))
+  glowHalo(root, 0xffd54f, 12, 6.5, -24, 0.7)
   solid(root, colliders, 4.2, 0.4, 4.2, 0xff7043, -20, 0.2, 8, 'studs')
   solid(root, colliders, 4.2, 0.4, 4.2, 0x29b6f6, 20, 0.2, -8, 'studs')
   solid(root, colliders, 4.2, 0.4, 4.2, 0xffca28, -10, 0.2, -22, 'studs')
@@ -434,6 +472,11 @@ function buildMath(): BuiltWorld {
     [4.4, 2.1, 4.6],
     [-6.5, 2.1, -5.4],
     [12, 0.9, 8],
+    [-24, 0.9, 4],
+    [24, 0.9, -4],
+    [-18, 0.9, -16],
+    [12, 6.4, -24],
+    [0, 2.2, 24],
   ])
   return {
     root,
@@ -452,6 +495,8 @@ function buildMath(): BuiltWorld {
       { kind: 'jump', x: 10, z: -12, r: 1.3 },
       { kind: 'jump', x: -14, z: -8, r: 1.3 },
       { kind: 'speed', x: 0, z: 12, r: 1.4 },
+      { kind: 'jump', x: -18, z: 16, r: 1.2 },
+      { kind: 'jump', x: -15, z: 18, r: 1.2 },
     ],
     missions: [
       { id: 'chest', label: 'Bounce the obby and smash the Golden Chest', x: 10, y: 3.4, z: -14 },
@@ -474,11 +519,17 @@ function buildMath(): BuiltWorld {
     trophy,
     crown: { mesh: crown, x: 2.6, y: 8.5, z: -4.4 },
     cover: [],
+    portals: [
+      { id: 'champs', label: 'CHAMPS ARENA!', x: 0, y: 0, z: -14, r: 2.1, tx: 0, ty: 1.25, tz: 22 },
+      { id: 'return', label: 'BACK TO PARKOUR', x: 0, y: 1.2, z: 27.2, r: 1.8, tx: 0, ty: 0, tz: -10.5 },
+    ],
     update: (_dt, time) => {
       trophy.rotation.y = time * 0.7
       trophy.position.y = 9.4 + Math.sin(time * 1.4) * 0.18
       crown.rotation.y = time * 1.6
       crown.position.y = 8.5 + Math.sin(time * 2.2) * 0.12
+      arenaCurtain.material.opacity = 0.28 + Math.sin(time * 4) * 0.12
+      returnCurtain.material.opacity = 0.28 + Math.sin(time * 4.4) * 0.12
       for (const flag of flags) flag.rotation.y = Math.sin(time * 3 + flag.position.x) * 0.35
     },
   }
@@ -712,6 +763,7 @@ function buildRivals(): BuiltWorld {
   root.add(box(0.18, 5.5, 0.18, 0x00e5ff, -3.2, 2.75, -14))
   root.add(box(0.18, 5.5, 0.18, 0xff4fd8, 3.2, 2.75, -14))
   root.add(box(6.8, 0.22, 0.22, 0x00e5ff, 0, 5.5, -14))
+  const rivalsCurtain = energyCurtain(root, 0xff4fd8, 0, 2.6, -14)
   for (const z of [-36, 36]) solid(root, colliders, 74, 9.2, 1.8, 0x102040, 0, 4.6, z, 'neon')
   for (const x of [-36, 36]) solid(root, colliders, 1.8, 9.2, 74, 0x0d1b3a, x, 4.6, 0, 'neon')
   root.add(box(72, 0.22, 0.22, 0x00e5ff, 0, 9.3, -36))
@@ -762,6 +814,20 @@ function buildRivals(): BuiltWorld {
   makeCrate(root, crates, 'r-crate-1', -3.4, 0, 0.4, 0x00e5ff)
   makeCrate(root, crates, 'r-crate-2', 3.6, 0, -1.6, 0xff4fd8)
   makeCrate(root, crates, 'r-crate-3', 0, 0, -3.2, 0x7c4dff)
+  makeCrate(root, crates, 'r-crate-4', -20, 0, 10, 0x00e5ff)
+  makeCrate(root, crates, 'r-crate-5', 20, 0, -10, 0xff4fd8)
+  solid(root, colliders, 8, 0.5, 8, 0x311b92, 0, 0.25, 18, 'neon')
+  root.add(box(0.18, 4.2, 0.18, 0x00e5ff, -2.2, 2.3, 21, 'neon'))
+  root.add(box(0.18, 4.2, 0.18, 0xff4fd8, 2.2, 2.3, 21, 'neon'))
+  root.add(box(4.6, 0.18, 0.18, 0xfff176, 0, 4.4, 21, 'neon'))
+  const rivalsReturn = energyCurtain(root, 0x76ff03, 0, 2.2, 21)
+  neonSign(root, 'RETURN', 0x76ff03, 0, 5, 21, 4.4)
+  neonSign(root, 'SHOWDOWN', 0xfff176, 0, 3.6, 18, 6)
+  solid(root, colliders, 2.2, 0.3, 2.2, 0x00e5ff, -10, 3.4, 8, 'metal')
+  solid(root, colliders, 2.2, 0.3, 2.2, 0xff4fd8, -7.2, 4.5, 6, 'metal')
+  solid(root, colliders, 2.4, 0.35, 2.4, 0xfff176, -4.4, 5.6, 4, 'studs')
+  root.add(box(1, 0.8, 0.8, 0xffc107, -4.4, 6.3, 4))
+  glowHalo(root, 0xffd54f, -4.4, 6.5, 4, 0.65)
   makeOrb(root, orbs, 'r-orb-shield', 'shield', 0, 1.3, -1.2)
   makeOrb(root, orbs, 'r-orb-speed', 'speed', -9, 1.2, 4)
   makeOrb(root, orbs, 'r-orb-magnet', 'magnet', 9, 1.2, 4)
@@ -774,6 +840,10 @@ function buildRivals(): BuiltWorld {
     [-5.2, 2.3, 1.2],
     [5.2, 2.3, -0.4],
     [10, 0.9, 8],
+    [-22, 0.9, 2],
+    [22, 0.9, -6],
+    [-4.4, 6.4, 4],
+    [0, 1.3, 18],
   ])
   return {
     root,
@@ -810,7 +880,13 @@ function buildRivals(): BuiltWorld {
       { x: -2.4, z: -4.2 },
       { x: 2.6, z: -5.4 },
     ],
+    portals: [
+      { id: 'showdown', label: 'SHOWDOWN PAD!', x: 0, y: 0, z: -14, r: 2.1, tx: 0, ty: 0.55, tz: 16.4 },
+      { id: 'return', label: 'BACK TO DUEL', x: 0, y: 0.5, z: 21, r: 1.8, tx: 0, ty: 0, tz: -10.5 },
+    ],
     update: (_dt, time) => {
+      rivalsCurtain.material.opacity = 0.28 + Math.sin(time * 4) * 0.12
+      rivalsReturn.material.opacity = 0.28 + Math.sin(time * 4.2) * 0.12
       score.position.y = 9.2 + Math.sin(time * 1.2) * 0.12
       for (const flag of flags) flag.rotation.y = Math.sin(time * 3.2 + flag.position.x) * 0.4
       for (const drone of drones) {
