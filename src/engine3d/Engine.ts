@@ -8,6 +8,7 @@ import {
   createFirstPersonTool,
   createHpBar,
   createNameTag,
+  animatePet,
   createPet,
   createPopup,
   swingLimbs,
@@ -175,12 +176,24 @@ export function createEngine(options: EngineOptions): EngineApi {
   telegraph.visible = false
   scene.add(telegraph)
   const rainCoins: THREE.Mesh[] = []
+  let finisherT = 0
+  let finisherKind: 'punch' | 'beam' | null = null
+  let finisherHit = false
+  let portalCool = 0
+  const finisherFlash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.4, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0xfff176, transparent: true, opacity: 0 }),
+  )
+  scene.add(finisherFlash)
 
   function resize() {
-    const width = options.canvas.clientWidth || window.innerWidth
-    const height = options.canvas.clientHeight || window.innerHeight
+    const rect = options.canvas.getBoundingClientRect()
+    const width = Math.max(1, Math.round(rect.width || options.canvas.clientWidth || window.visualViewport?.width || window.innerWidth))
+    const height = Math.max(1, Math.round(rect.height || options.canvas.clientHeight || window.visualViewport?.height || window.innerHeight))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(width, height, false)
-    camera.aspect = width / Math.max(1, height)
+    camera.aspect = width / height
+    camera.fov = width >= height ? 68 : 76
     camera.updateProjectionMatrix()
   }
 
@@ -519,8 +532,9 @@ export function createEngine(options: EngineOptions): EngineApi {
     if (disposed) return
     raf = requestAnimationFrame(tick)
     const rawDt = clock.getDelta()
-    const dt = Math.min(0.05, rawDt)
+    let dt = Math.min(0.05, rawDt)
     const time = clock.elapsedTime
+    if (finisherT > 0) dt *= finisherHit ? 0.22 : 0.42
     world.update(dt, time)
     updateFighter(dt, time)
     updateBolts(dt)
@@ -694,6 +708,65 @@ export function createEngine(options: EngineOptions): EngineApi {
       options.onMission?.(done.id)
     }
     if (dashT > 0) dashT -= dt
+    if (portalCool > 0) portalCool -= rawDt
+    if (portalCool <= 0) {
+      for (const portal of world.portals ?? []) {
+        if (Math.hypot(player.position.x - portal.x, player.position.z - portal.z) < portal.r && Math.abs(player.position.y - portal.y) < 2.2) {
+          player.position.set(portal.tx, portal.ty, portal.tz)
+          velX = 0
+          velZ = 0
+          vy = 0
+          portalCool = 1.4
+          camReady = false
+          burst(0x80deea, player.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 22)
+          popup(portal.label, player.position.clone().add(new THREE.Vector3(0, 2.3, 0)), '#80deea')
+          options.onSfx?.('blast')
+          options.onPortal?.(portal.id)
+          break
+        }
+      }
+    }
+    if (finisherT > 0) {
+      finisherT -= rawDt
+      const foe = fighter?.group
+      if (foe && finisherT < 1.05 && !finisherHit) {
+        finisherHit = true
+        shake = 0.45
+        finisherFlash.position.copy(foe.position).add(new THREE.Vector3(0, 1.3, 0))
+        finisherFlash.material.opacity = 0.85
+        finisherFlash.scale.setScalar(2.4)
+        burst(0xfff176, finisherFlash.position.clone(), 26)
+        burst(0xffca28, finisherFlash.position.clone(), 18)
+        jumpRing(foe.position.clone())
+        const away = foe.position.clone().sub(player.position)
+        away.y = 0
+        if (away.lengthSq() < 0.01) away.set(0, 0, -1)
+        away.normalize()
+        foe.userData.koVel = away.multiplyScalar(finisherKind === 'beam' ? 10 : 8)
+        foe.userData.koVy = 7
+        popup(finisherKind === 'beam' ? 'K.O.!' : 'ULTIMATE FINISHER!', foe.position.clone().add(new THREE.Vector3(0, 2.4, 0)), '#fff176')
+        options.onSfx?.('finisher')
+      }
+      if (foe?.userData.koVel) {
+        const vel = foe.userData.koVel as THREE.Vector3
+        foe.position.addScaledVector(vel, rawDt)
+        foe.userData.koVy = (foe.userData.koVy as number) - 18 * rawDt
+        foe.position.y += (foe.userData.koVy as number) * rawDt
+        foe.rotation.x += rawDt * 4
+      }
+      finisherFlash.material.opacity = Math.max(0, finisherFlash.material.opacity - rawDt * 1.6)
+      finisherFlash.scale.addScalar(rawDt * 3)
+      if (finisherT <= 0) {
+        finisherKind = null
+        finisherHit = false
+        if (foe) {
+          foe.rotation.x = 0
+          foe.userData.koVel = null
+        }
+        options.onFinisher?.({ active: false, callout: '' })
+        camReady = false
+      }
+    }
 
     for (const orb of orbs) {
       if (orb.taken) continue
@@ -765,8 +838,7 @@ export function createEngine(options: EngineOptions): EngineApi {
       pet.position.lerp(follow, 1 - Math.pow(0.0008, dt))
       pet.position.y = player.position.y + 0.12 + Math.abs(Math.sin(time * 9)) * 0.28
       pet.rotation.y = faceYaw
-      const tail = pet.userData.tail as THREE.Mesh | undefined
-      if (tail) tail.rotation.y = Math.sin(time * 8) * 0.55
+      animatePet(pet, time, walking)
     }
 
     for (const actor of remotes.values()) {
@@ -855,6 +927,14 @@ export function createEngine(options: EngineOptions): EngineApi {
       camera.position.copy(eye)
       camera.position.x += shakeX
       camera.rotation.set(pitch, camYaw, 0, 'YXZ')
+    } else if (finisherT > 0 && fighter) {
+      const focus = fighter.group.position
+      const side = new THREE.Vector3(player.position.x - focus.x, 0, player.position.z - focus.z)
+      if (side.lengthSq() < 0.01) side.set(0, 0, 1)
+      side.normalize()
+      camera.position.set(focus.x + side.x * 4.8, focus.y + 1.05, focus.z + side.z * 4.8)
+      camera.lookAt((focus.x + player.position.x) * 0.5, focus.y + 1.25, (focus.z + player.position.z) * 0.5)
+      camPos.copy(camera.position)
     } else {
       const dist = 6.2
       const shoulder = 0.85
@@ -905,6 +985,8 @@ export function createEngine(options: EngineOptions): EngineApi {
       spawnZ: world.spawn.z,
       facing: faceYaw,
       cameraZ: camera.position.z,
+      cameraAspect: camera.aspect,
+      finisher: finisherT > 0,
       bounds: world.bounds,
       objective: mission ?? world.objective,
       pedestal: world.pedestal,
@@ -1083,6 +1165,21 @@ export function createEngine(options: EngineOptions): EngineApi {
     },
     strike,
     celebrateKo,
+    playFinisher(kind) {
+      finisherKind = kind
+      finisherT = 1.8
+      finisherHit = false
+      celebrateKo()
+      options.onFinisher?.({ active: true, callout: kind === 'beam' ? 'SUPER BEAM!' : 'ULTIMATE FINISHER!' })
+      if (fighter) {
+        const dx = fighter.group.position.x - player.position.x
+        const dz = fighter.group.position.z - player.position.z
+        faceYaw = Math.atan2(dx, dz)
+      }
+    },
+    skipFinisher() {
+      if (finisherT > 0) finisherT = 0.02
+    },
     playEmote(id) {
       const def = emoteById(id)
       if (!def) return

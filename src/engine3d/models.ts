@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { OUTFIT_COLORS } from '../shopCatalog'
 import type { AvatarLoadout } from '../types'
 import { denimTexture, faceTexture, getTexture, outfitTexture, type TexKind } from './textures'
@@ -71,7 +72,7 @@ export function addOutline(mesh: THREE.Mesh, color = 0x111216) {
 function facePlate(kind: 'hero' | 'enemy' | 'boss' | 'robot' | 'visor' | 'pet', y: number, z: number, scale = 1) {
   const plate = new THREE.Mesh(
     new THREE.PlaneGeometry(0.62 * scale, 0.62 * scale),
-    new THREE.MeshBasicMaterial({ map: faceTexture(kind), transparent: true }),
+    new THREE.MeshBasicMaterial({ map: faceTexture(kind), transparent: kind !== 'hero' }),
   )
   plate.position.set(0, y, z)
   return plate
@@ -134,8 +135,9 @@ export function createHeldBlaster(): THREE.Group {
   )
   halo.position.set(0, 0.02, 0.62)
   gun.add(halo)
-  gun.position.set(0.02, -0.52, 0.18)
-  gun.rotation.x = -0.15
+  gun.scale.setScalar(1.45)
+  gun.position.set(0.2, -0.38, -0.02)
+  gun.rotation.set(-0.55, 0.72, 0.18)
   return gun
 }
 
@@ -158,7 +160,13 @@ export function createAvatar(avatar: AvatarLoadout, held: 'blaster' | null = nul
   const glove = GLOVE[avatar.gloves] ?? 0xffcc80
   const jacket = outfitTexture(accent)
   const denim = denimTexture()
-  const head = addOutline(box(0.66, 0.66, 0.66, 0xffe0b2, 0, 2.08, 0))
+  const head = new THREE.Mesh(
+    new RoundedBoxGeometry(0.68, 0.68, 0.68, 3, 0.08),
+    mat(0xf6c7a1, { roughness: 0.55 }),
+  )
+  head.position.set(0, 2.08, 0)
+  head.castShadow = true
+  head.receiveShadow = true
   const neck = box(0.22, 0.12, 0.22, 0xffe0b2, 0, 1.7, 0)
   const torso = addOutline(mappedBox(0.74, 0.78, 0.4, jacket, 0, 1.28, 0))
   const leftArm = mappedBox(0.22, 0.78, 0.22, jacket, -0.5, 1.28, 0)
@@ -169,6 +177,8 @@ export function createAvatar(avatar: AvatarLoadout, held: 'blaster' | null = nul
   const rightHand = box(0.24, 0.2, 0.24, glove, 0, -0.56, 0)
   leftArm.add(leftHand)
   rightArm.add(rightHand)
+  addGloveShape(leftArm, avatar.gloves, glove)
+  addGloveShape(rightArm, avatar.gloves, glove)
   const leftLeg = mappedBox(0.26, 0.92, 0.26, denim, -0.17, 0.58, 0)
   const rightLeg = mappedBox(0.26, 0.92, 0.26, denim, 0.17, 0.58, 0)
   leftLeg.add(box(0.28, 0.14, 0.36, shirt, 0, -0.5, 0.04))
@@ -177,8 +187,9 @@ export function createAvatar(avatar: AvatarLoadout, held: 'blaster' | null = nul
   rightLeg.add(box(0.3, 0.06, 0.38, 0xf5f5f5, 0, -0.58, 0.04))
   leftLeg.add(box(0.18, 0.05, 0.12, 0xfff176, 0, -0.46, 0.2))
   rightLeg.add(box(0.18, 0.05, 0.12, 0xfff176, 0, -0.46, 0.2))
-  group.add(head, neck, torso, leftArm, rightArm, leftLeg, rightLeg, facePlate('hero', 2.08, 0.34))
+  group.add(head, neck, torso, leftArm, rightArm, leftLeg, rightLeg, facePlate('hero', 2.08, 0.35))
   group.add(box(0.78, 0.16, 0.44, 0x102027, 0, 1.62, 0))
+  addOutfitShape(group, avatar.outfit)
   if (!coversHair(avatar.hat)) addHair(group, wearsHat(avatar.hat))
   addHat(group, avatar.hat)
   if (held === 'blaster') rightArm.add(createHeldBlaster())
@@ -189,53 +200,231 @@ export function createAvatar(avatar: AvatarLoadout, held: 'blaster' | null = nul
 
 function addHat(group: THREE.Group, hat: string) {
   if (hat === 'gold-crown') {
-    group.add(box(0.74, 0.16, 0.74, 0xffd54f, 0, 2.62, 0))
-    group.add(box(0.16, 0.22, 0.16, 0xffc107, 0, 2.78, 0))
+    group.add(box(0.7, 0.12, 0.7, 0xffd54f, 0, 2.46, 0))
+    group.add(box(0.12, 0.28, 0.12, 0xffc107, 0, 2.64, 0.28))
+    group.add(box(0.12, 0.34, 0.12, 0xffe082, -0.24, 2.67, 0.18))
+    group.add(box(0.12, 0.34, 0.12, 0xffe082, 0.24, 2.67, 0.18))
+    group.add(box(0.12, 0.26, 0.12, 0xffc107, -0.28, 2.62, -0.16))
+    group.add(box(0.12, 0.26, 0.12, 0xffc107, 0.28, 2.62, -0.16))
+    group.add(box(0.1, 0.1, 0.1, 0xff1744, 0, 2.8, 0.28))
   } else if (hat === 'knight-helm') {
-    group.add(box(0.78, 0.42, 0.78, 0x90a4ae, 0, 2.16, 0))
+    group.add(box(0.78, 0.46, 0.78, 0x90a4ae, 0, 2.18, 0))
+    group.add(box(0.62, 0.1, 0.08, 0x37474f, 0, 2.08, 0.38))
+    group.add(box(0.1, 0.28, 0.1, 0xcfd8dc, 0, 2.5, 0))
   } else if (hat === 'dino-hood') {
-    group.add(box(0.82, 0.38, 0.82, 0x66bb6a, 0, 2.2, 0))
+    group.add(box(0.84, 0.4, 0.84, 0x66bb6a, 0, 2.22, 0))
+    group.add(box(0.16, 0.28, 0.12, 0x43a047, -0.28, 2.5, 0.1))
+    group.add(box(0.16, 0.28, 0.12, 0x43a047, 0.28, 2.5, 0.1))
+    group.add(box(0.5, 0.16, 0.28, 0x81c784, 0, 2.08, 0.42))
   } else if (hat === 'astro-helmet') {
-    group.add(box(0.84, 0.52, 0.84, 0xb3e5fc, 0, 2.1, 0))
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 14, 12),
+      mat(0xb3e5fc, { transparent: true, opacity: 0.55, roughness: 0.15, metalness: 0.2 }),
+    )
+    dome.position.set(0, 2.12, 0)
+    group.add(dome)
+    group.add(box(0.7, 0.1, 0.7, 0xeceff1, 0, 1.78, 0))
   } else if (hat === 'wizard-hat') {
-    group.add(box(0.86, 0.12, 0.86, 0x7e57c2, 0, 2.58, 0))
-    group.add(box(0.38, 0.52, 0.38, 0x5e35b1, 0, 2.88, 0))
+    group.add(box(0.9, 0.1, 0.9, 0x7e57c2, 0, 2.5, 0))
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.7, 8), mat(0x5e35b1))
+    cone.position.set(0, 2.9, 0)
+    group.add(cone)
+    group.add(box(0.1, 0.1, 0.1, 0xffd54f, 0.12, 2.72, 0.16))
   } else {
-    group.add(box(0.72, 0.22, 0.7, 0xe53935, 0, 2.62, -0.02))
-    group.add(box(0.5, 0.08, 0.34, 0xc62828, 0, 2.5, 0.42))
-    group.add(box(0.18, 0.08, 0.18, 0xff8a80, 0.22, 2.74, -0.08))
+    group.add(box(0.72, 0.2, 0.7, 0xe53935, 0, 2.5, -0.02))
+    group.add(box(0.56, 0.06, 0.38, 0xc62828, 0, 2.4, 0.46))
+    group.add(box(0.16, 0.08, 0.16, 0xff8a80, 0.22, 2.62, -0.08))
   }
+}
+
+function addGloveShape(arm: THREE.Mesh, gloveId: string, color: number) {
+  if (gloveId === 'power-gloves') {
+    arm.add(box(0.34, 0.3, 0.34, color, 0, -0.58, 0.02))
+    arm.add(box(0.16, 0.12, 0.22, 0xffcdd2, 0, -0.5, 0.16))
+  } else if (gloveId === 'golden-gauntlets') {
+    arm.add(box(0.3, 0.34, 0.28, color, 0, -0.58, 0))
+    arm.add(box(0.34, 0.08, 0.32, 0xffe082, 0, -0.4, 0))
+  } else if (gloveId === 'lightning-fists') {
+    arm.add(box(0.28, 0.24, 0.28, color, 0, -0.56, 0))
+    arm.add(box(0.08, 0.22, 0.08, 0xfff176, 0.1, -0.42, 0.08))
+    arm.add(box(0.08, 0.18, 0.08, 0x81d4fa, -0.1, -0.4, 0.06))
+  } else if (gloveId === 'dragon-claws') {
+    arm.add(box(0.26, 0.2, 0.26, color, 0, -0.54, 0))
+    arm.add(box(0.06, 0.16, 0.18, 0xce93d8, -0.08, -0.62, 0.16))
+    arm.add(box(0.06, 0.16, 0.18, 0xce93d8, 0.08, -0.62, 0.16))
+  }
+}
+
+function addOutfitShape(group: THREE.Group, outfit: string) {
+  if (outfit === 'electric-green') {
+    group.add(box(0.78, 0.1, 0.44, 0x69f0ae, 0, 1.52, 0))
+    group.add(box(0.18, 0.5, 0.08, 0x00c853, -0.28, 1.2, 0.22))
+  } else if (outfit === 'gold-shirt') {
+    group.add(box(0.28, 0.16, 0.28, 0xffd54f, -0.42, 1.58, 0))
+    group.add(box(0.28, 0.16, 0.28, 0xffd54f, 0.42, 1.58, 0))
+    group.add(box(0.2, 0.2, 0.08, 0xffc107, 0, 1.34, 0.22))
+  } else if (outfit === 'magma-red') {
+    group.add(box(0.16, 0.28, 0.1, 0xff6f00, -0.22, 1.05, 0.22))
+    group.add(box(0.16, 0.34, 0.1, 0xff3d00, 0.18, 1.08, 0.22))
+  } else if (outfit === 'night-purple') {
+    const cape = box(0.7, 0.9, 0.08, 0x4527a0, 0, 1.15, -0.28)
+    group.add(cape)
+    group.add(box(0.74, 0.12, 0.42, 0x7e57c2, 0, 1.58, 0))
+  } else if (outfit === 'slime-lime') {
+    group.add(box(0.2, 0.16, 0.12, 0x9ccc65, -0.2, 0.92, 0.2))
+    group.add(box(0.16, 0.22, 0.12, 0x7cb342, 0.22, 0.88, 0.2))
+  } else {
+    group.add(box(0.5, 0.18, 0.2, 0x1565c0, 0, 1.62, -0.08))
+  }
+}
+
+function petEyes(group: THREE.Group, x: number, y: number, z: number, scale = 1) {
+  group.add(box(0.1 * scale, 0.12 * scale, 0.04 * scale, 0xffffff, -x, y, z))
+  group.add(box(0.1 * scale, 0.12 * scale, 0.04 * scale, 0xffffff, x, y, z))
+  group.add(box(0.06 * scale, 0.08 * scale, 0.03 * scale, 0x1a120c, -x, y - 0.01, z + 0.03))
+  group.add(box(0.06 * scale, 0.08 * scale, 0.03 * scale, 0x1a120c, x, y - 0.01, z + 0.03))
+  group.add(box(0.03 * scale, 0.03 * scale, 0.02 * scale, 0xffffff, -x - 0.02, y + 0.03, z + 0.05))
+  group.add(box(0.03 * scale, 0.03 * scale, 0.02 * scale, 0xffffff, x - 0.02, y + 0.03, z + 0.05))
+}
+
+function petLegs(group: THREE.Group, fur: number, scale: number, paw = 0xfffde7) {
+  const legs = {
+    fl: box(0.12 * scale, 0.28 * scale, 0.12 * scale, fur, -0.14 * scale, 0.16, 0.24),
+    fr: box(0.12 * scale, 0.28 * scale, 0.12 * scale, fur, 0.14 * scale, 0.16, 0.24),
+    bl: box(0.12 * scale, 0.28 * scale, 0.12 * scale, fur, -0.14 * scale, 0.16, -0.26),
+    br: box(0.12 * scale, 0.28 * scale, 0.12 * scale, fur, 0.14 * scale, 0.16, -0.26),
+  }
+  for (const leg of Object.values(legs)) leg.add(box(0.13 * scale, 0.08 * scale, 0.14 * scale, paw, 0, -0.14, 0.02))
+  group.add(legs.fl, legs.fr, legs.bl, legs.br)
+  group.userData.legs = legs
 }
 
 export function createPet(stage: number): THREE.Group {
   const group = new THREE.Group()
-  const colors = [0xffd54f, 0xbcaaa4, 0xff7043, 0xffca28, 0x7c4dff]
-  const color = colors[Math.max(0, Math.min(4, stage - 1))]
-  const scale = 0.92 + Math.max(0, stage - 1) * 0.08
-  group.add(box(0.62 * scale, 0.44 * scale, 0.78 * scale, color, 0, 0.38, 0))
-  group.add(box(0.46 * scale, 0.4 * scale, 0.46 * scale, color, 0, 0.76, 0.22))
-  group.add(facePlate('pet', 0.78, 0.46, 0.62))
-  group.add(box(0.12, 0.22, 0.1, color, -0.2, 1.02, 0.16))
-  group.add(box(0.12, 0.22, 0.1, color, 0.2, 1.02, 0.16))
-  group.add(box(0.1, 0.08, 0.12, 0xffcc80, 0, 0.7, 0.46))
-  const tail = box(0.12, 0.12, 0.36, color, 0, 0.42, -0.48)
-  group.add(tail)
-  group.userData.tail = tail
-  group.add(box(0.14, 0.24, 0.14, color, -0.18, 0.12, 0.2))
-  group.add(box(0.14, 0.24, 0.14, color, 0.18, 0.12, 0.2))
-  group.add(createContactShadow(0.38))
-  if (stage >= 3) {
-    group.add(box(0.12, 0.28, 0.12, 0xffe0b2, -0.16, 1.02, 0.18))
-    group.add(box(0.12, 0.28, 0.12, 0xffe0b2, 0.16, 1.02, 0.18))
+  if (stage <= 1) {
+    const egg = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), mat(0xffd54f, { roughness: 0.45 }))
+    egg.scale.set(0.85, 1.15, 0.85)
+    egg.position.y = 0.48
+    egg.castShadow = true
+    group.add(egg)
+    group.add(box(0.18, 0.08, 0.08, 0xfff8e1, -0.1, 0.58, 0.32))
+    group.add(box(0.08, 0.08, 0.04, 0x6d4c41, -0.1, 0.56, 0.38))
+    group.add(box(0.08, 0.08, 0.04, 0x6d4c41, 0.1, 0.56, 0.38))
+  } else if (stage === 2) {
+    const fur = 0xd4a017
+    const cream = 0xfff3d6
+    group.add(box(0.46, 0.34, 0.78, fur, 0, 0.4, -0.02))
+    group.add(box(0.34, 0.16, 0.5, cream, 0, 0.28, 0.02))
+    group.add(box(0.32, 0.22, 0.16, cream, 0, 0.4, 0.34))
+    group.add(box(0.4, 0.36, 0.38, fur, 0, 0.62, 0.42))
+    group.add(box(0.24, 0.16, 0.22, cream, 0, 0.52, 0.68))
+    group.add(box(0.1, 0.08, 0.06, 0x212121, 0, 0.56, 0.8))
+    group.add(box(0.08, 0.04, 0.1, 0xff8a80, 0, 0.44, 0.76))
+    const earL = box(0.12, 0.28, 0.1, 0xb8860b, -0.24, 0.52, 0.4)
+    const earR = box(0.12, 0.28, 0.1, 0xb8860b, 0.24, 0.52, 0.4)
+    earL.rotation.z = 0.35
+    earR.rotation.z = -0.35
+    group.add(earL, earR)
+    petEyes(group, 0.1, 0.68, 0.6)
+    group.add(box(0.36, 0.08, 0.12, 0xe53935, 0, 0.5, 0.28))
+    group.add(box(0.08, 0.08, 0.04, 0xffd54f, 0, 0.42, 0.34))
+    petLegs(group, fur, 1)
+    const tail = new THREE.Group()
+    tail.add(box(0.1, 0.1, 0.28, fur, 0, 0.08, -0.12))
+    tail.add(box(0.09, 0.16, 0.1, fur, 0, 0.18, -0.24))
+    tail.position.set(0, 0.42, -0.42)
+    group.add(tail)
+    group.userData.tail = tail
+  } else if (stage === 3) {
+    const fur = 0xff7043
+    group.add(box(0.38, 0.3, 0.86, fur, 0, 0.38, -0.04))
+    group.add(box(0.28, 0.14, 0.46, 0xffe0b2, 0, 0.28, 0.04))
+    group.add(box(0.36, 0.32, 0.34, fur, 0, 0.6, 0.4))
+    group.add(box(0.16, 0.12, 0.28, 0xffe0b2, 0, 0.5, 0.66))
+    group.add(box(0.08, 0.06, 0.06, 0x212121, 0, 0.52, 0.82))
+    const earL = box(0.1, 0.34, 0.08, fur, -0.16, 0.86, 0.36)
+    const earR = box(0.1, 0.34, 0.08, fur, 0.16, 0.86, 0.36)
+    earL.rotation.z = 0.18
+    earR.rotation.z = -0.18
+    group.add(earL, earR)
+    group.add(box(0.22, 0.04, 0.04, 0xfff8e1, -0.22, 0.52, 0.62))
+    group.add(box(0.22, 0.04, 0.04, 0xfff8e1, 0.22, 0.52, 0.62))
+    group.add(box(0.4, 0.08, 0.1, 0x29b6f6, 0, 0.74, 0.28))
+    petEyes(group, 0.1, 0.64, 0.56, 0.9)
+    petLegs(group, fur, 0.92, 0xffe0b2)
+    const tail = new THREE.Group()
+    tail.add(box(0.16, 0.16, 0.42, fur, 0, 0.1, -0.16))
+    tail.add(box(0.2, 0.2, 0.16, 0xffe0b2, 0, 0.16, -0.4))
+    tail.position.set(0, 0.4, -0.46)
+    group.add(tail)
+    group.userData.tail = tail
+  } else if (stage === 4) {
+    const scale = 0xffc107
+    group.add(box(0.5, 0.38, 0.9, scale, 0, 0.46, -0.02))
+    group.add(box(0.36, 0.12, 0.5, 0xfff176, 0, 0.3, 0.04))
+    group.add(box(0.42, 0.36, 0.4, scale, 0, 0.72, 0.42))
+    group.add(box(0.22, 0.16, 0.24, 0xffe082, 0, 0.62, 0.7))
+    group.add(box(0.1, 0.28, 0.1, 0xffe082, -0.16, 1.02, 0.34))
+    group.add(box(0.1, 0.28, 0.1, 0xffe082, 0.16, 1.02, 0.34))
+    petEyes(group, 0.12, 0.76, 0.6)
+    petLegs(group, scale, 1, 0xffe082)
+    const wingL = box(0.08, 0.42, 0.7, 0xff8f00, -0.42, 0.7, -0.04)
+    const wingR = box(0.08, 0.42, 0.7, 0xff8f00, 0.42, 0.7, -0.04)
+    wingL.rotation.z = 0.5
+    wingR.rotation.z = -0.5
+    group.add(wingL, wingR)
+    group.userData.wings = { left: wingL, right: wingR }
+    const tail = new THREE.Group()
+    tail.add(box(0.12, 0.12, 0.46, scale, 0, 0.04, -0.2))
+    tail.add(box(0.08, 0.18, 0.08, 0xff6f00, 0, 0.16, -0.42))
+    tail.position.set(0, 0.42, -0.48)
+    group.add(tail)
+    group.userData.tail = tail
+  } else {
+    group.add(box(0.52, 0.46, 0.4, 0x5c6bc0, 0, 0.62, 0))
+    const visor = box(0.4, 0.16, 0.06, 0x00e5ff, 0, 0.68, 0.22)
+    visor.material = mat(0x00e5ff, { emissive: 0x00e5ff, emissiveIntensity: 1.2 })
+    group.add(visor)
+    group.add(box(0.06, 0.28, 0.06, 0x90a4ae, 0, 0.98, 0))
+    group.add(box(0.12, 0.12, 0.12, 0xff4fd8, 0, 1.14, 0))
+    group.add(box(0.16, 0.28, 0.16, 0x3949ab, -0.36, 0.58, 0))
+    group.add(box(0.16, 0.28, 0.16, 0x3949ab, 0.36, 0.58, 0))
+    const jetL = box(0.14, 0.22, 0.14, 0x263238, -0.16, 0.42, -0.24)
+    const jetR = box(0.14, 0.22, 0.14, 0x263238, 0.16, 0.42, -0.24)
+    const flameL = box(0.08, 0.16, 0.08, 0x40c4ff, -0.16, 0.24, -0.24)
+    const flameR = box(0.08, 0.16, 0.08, 0x40c4ff, 0.16, 0.24, -0.24)
+    flameL.material = mat(0x40c4ff, { emissive: 0x00e5ff, emissiveIntensity: 1.1 })
+    flameR.material = mat(0x40c4ff, { emissive: 0x00e5ff, emissiveIntensity: 1.1 })
+    group.add(jetL, jetR, flameL, flameR)
+    group.userData.hover = true
   }
-  if (stage >= 4) {
-    group.add(box(0.7, 0.08, 0.18, 0xfff176, 0, 0.58, -0.28))
-  }
-  if (stage >= 5) {
-    group.add(box(0.18, 0.18, 0.18, 0xea80fc, 0, 1.12, 0.22))
-  }
+  group.add(createContactShadow(stage >= 5 ? 0.34 : 0.42))
   group.userData.petStage = stage
   return group
+}
+
+export function animatePet(pet: THREE.Group, time: number, moving: boolean) {
+  const legs = pet.userData.legs as
+    | { fl: THREE.Mesh; fr: THREE.Mesh; bl: THREE.Mesh; br: THREE.Mesh }
+    | undefined
+  const tail = pet.userData.tail as THREE.Group | undefined
+  const swing = moving ? Math.sin(time * 12) * 0.55 : Math.sin(time * 2.2) * 0.06
+  if (legs) {
+    legs.fl.rotation.x = swing
+    legs.br.rotation.x = swing
+    legs.fr.rotation.x = -swing
+    legs.bl.rotation.x = -swing
+  }
+  const wings = pet.userData.wings as { left: THREE.Mesh; right: THREE.Mesh } | undefined
+  if (wings) {
+    const flap = Math.sin(time * (moving ? 10 : 4)) * 0.35
+    wings.left.rotation.z = 0.45 + flap
+    wings.right.rotation.z = -0.45 - flap
+  }
+  if (tail) {
+    tail.rotation.y = Math.sin(time * (moving ? 14 : 8)) * 0.7
+    tail.rotation.x = -0.45 + Math.sin(time * 6) * 0.08
+  }
 }
 
 export function createCoin(): THREE.Group {
@@ -375,8 +564,11 @@ export function applyEmote(avatar: THREE.Group, emote: string, t: number, durati
     avatar.userData.emoteBob = Math.abs(wave) * 0.18
   } else if (emote === 'backflip') {
     avatar.rotation.x = -p * Math.PI * 2
-    limbs.leftArm.rotation.x = -1.2
-    limbs.rightArm.rotation.x = -1.2
+    limbs.leftArm.rotation.x = -1.35
+    limbs.rightArm.rotation.x = -1.35
+    limbs.leftLeg.rotation.x = 1.05
+    limbs.rightLeg.rotation.x = 0.85
+    avatar.userData.emoteBob = Math.sin(p * Math.PI) * 1.15
   } else if (emote === 'flex') {
     limbs.leftArm.rotation.z = 1.7
     limbs.rightArm.rotation.z = -1.7

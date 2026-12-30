@@ -22,6 +22,7 @@ export type SfxName =
   | 'hit'
   | 'spawn'
   | 'boss'
+  | 'finisher'
 
 export type ShopCategory = 'hats' | 'gloves' | 'outfits' | 'effects' | 'emotes'
 

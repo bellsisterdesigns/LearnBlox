@@ -77,7 +77,9 @@ export interface EngineOptions {
   onPickup?: (kind: PowerKind | 'crate' | 'crown' | 'drone') => void
   onHurt?: () => void
   onTag?: () => void
-  onSfx?: (name: 'punch' | 'laser' | 'coin' | 'powerup' | 'hit' | 'blast') => void
+  onSfx?: (name: 'punch' | 'laser' | 'coin' | 'powerup' | 'hit' | 'blast' | 'finisher') => void
+  onFinisher?: (state: { active: boolean; callout: string }) => void
+  onPortal?: (id: string) => void
 }
 
 export interface WorldPad {
@@ -105,6 +107,8 @@ export interface EngineApi {
   playHit: (fx: HitFx) => void
   strike: () => StrikeResult
   celebrateKo: () => void
+  playFinisher: (kind: 'punch' | 'beam') => void
+  skipFinisher: () => void
   playEmote: (id: EmoteId) => void
   respawn: () => void
   getLocalPose: () => LocalPose

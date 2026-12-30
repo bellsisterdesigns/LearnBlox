@@ -61,24 +61,35 @@ export function renderShopThumb(options: {
     const pet = createPet(options.petStage ?? 1)
     pet.position.set(0, 0.1, 0)
     scene.add(pet)
-    camera.position.set(1.8, 1.45, 2.5)
-    camera.lookAt(0, 0.62, 0)
+    camera.position.set(1.9, 1.35, 2.55)
+    camera.lookAt(0, 0.52, 0.05)
   } else {
     const avatar = createAvatar(options.avatar)
     scene.add(avatar)
     if (options.emoteId) {
       const def = emoteById(options.emoteId)
-      applyEmote(avatar, options.emoteId, (def?.duration ?? 1.4) * 0.45, def?.duration ?? 1.4)
+      const duration = def?.duration ?? 1.4
+      const sample = options.emoteId === 'backflip' ? duration * 0.38 : duration * 0.42
+      applyEmote(avatar, options.emoteId, sample, duration)
+      if (options.emoteId === 'backflip') {
+        avatar.rotation.x = -0.72
+        avatar.position.y = 0.85
+      }
     } else {
       swingLimbs(avatar, 0.4, false)
     }
-    if (options.petStage) {
+    if (options.petStage && !options.emoteId) {
       const pet = createPet(options.petStage)
       pet.position.set(0.85, 0.05, 0.35)
       scene.add(pet)
     }
-    camera.position.set(2.85, 2.45, 4.85)
-    camera.lookAt(0, 1.42, 0)
+    if (options.emoteId) {
+      camera.position.set(3.15, 2.35, 5.15)
+      camera.lookAt(0, options.emoteId === 'backflip' ? 1.7 : 1.28, 0)
+    } else {
+      camera.position.set(2.85, 2.45, 4.85)
+      camera.lookAt(0, 1.42, 0)
+    }
   }
 
   gl.render(scene, camera)

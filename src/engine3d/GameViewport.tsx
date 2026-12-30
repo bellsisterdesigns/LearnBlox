@@ -50,6 +50,7 @@ export interface GameViewportProps {
   onHurt?: () => void
   onPickup?: (kind: PowerKind | 'crate' | 'crown' | 'drone') => void
   onTag?: () => void
+  onPortal?: (id: string) => void
 }
 
 export function GameViewport(props: GameViewportProps) {
@@ -69,6 +70,7 @@ export function GameViewport(props: GameViewportProps) {
   const [learnCard, setLearnCard] = useState<string | null>(null)
   const [intelOpen, setIntelOpen] = useState(false)
   const [compass, setCompass] = useState({ angle: 0, label: 'Explore', dist: 0 })
+  const [finisher, setFinisher] = useState<{ active: boolean; callout: string } | null>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -101,6 +103,8 @@ export function GameViewport(props: GameViewportProps) {
       onPickup: (kind) => props.onPickup?.(kind),
       onTag: () => props.onTag?.(),
       onSfx: (name) => playSfx(name),
+      onFinisher: (state) => setFinisher(state.active ? state : null),
+      onPortal: (id) => props.onPortal?.(id),
     })
     startWorldMusic(props.worldId, props.soundEnabled)
     engineRef.current = engine
@@ -110,11 +114,24 @@ export function GameViewport(props: GameViewportProps) {
       engine.resize()
       setPortraitHint(window.innerHeight > window.innerWidth)
     }
+    const onOrient = () => {
+      onResize()
+      window.setTimeout(onResize, 150)
+      window.setTimeout(onResize, 350)
+    }
+    const mount = canvas.parentElement
+    const observer = mount ? new ResizeObserver(onResize) : null
+    if (mount && observer) observer.observe(mount)
     window.addEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onOrient)
+    window.visualViewport?.addEventListener('resize', onResize)
     engine.resize()
     engine.setCameraMode('third')
     return () => {
+      observer?.disconnect()
       window.removeEventListener('resize', onResize)
+      window.removeEventListener('orientationchange', onOrient)
+      window.visualViewport?.removeEventListener('resize', onResize)
       engine.dispose()
       engineRef.current = null
       if (props.engineRef) props.engineRef.current = null
@@ -252,6 +269,19 @@ export function GameViewport(props: GameViewportProps) {
   return (
     <div className="lb3d" data-testid={`world3d-${props.worldId}`}>
       <canvas ref={canvasRef} className="lb3d-canvas" data-testid="world3d-canvas" />
+      {finisher?.active ? (
+        <button
+          className="lb3d-finisher"
+          type="button"
+          data-testid="finisher-overlay"
+          onClick={() => engineRef.current?.skipFinisher()}
+        >
+          <span className="lb3d-letterbox top" />
+          <span className="lb3d-letterbox bottom" />
+          <span className="lb3d-speedlines" />
+          <p className="lb3d-finisher-call">{finisher.callout}</p>
+        </button>
+      ) : null}
       {cameraMode === 'first' ? <div className="lb3d-crosshair" aria-hidden="true" /> : null}
       <div className="lb3d-compass" data-testid="world-compass">
         <span className="lb3d-compass-arrow" style={{ transform: `rotate(${compass.angle}deg)` }}>

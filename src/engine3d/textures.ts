@@ -298,31 +298,20 @@ export function faceTexture(kind: 'hero' | 'enemy' | 'boss' | 'robot' | 'visor' 
     roundRect(ctx, 156, 100, 52, 28, 8)
     ctx.fill()
   } else if (kind === 'hero') {
-    eye(86, 112, '#1565c0')
-    eye(170, 112, '#1565c0')
-    ctx.strokeStyle = '#4e342e'
+    ctx.fillStyle = '#f6c7a1'
+    ctx.fillRect(0, 0, 256, 256)
+    ctx.fillStyle = '#111111'
+    ctx.beginPath()
+    ctx.ellipse(90, 108, 14, 26, 0, 0, Math.PI * 2)
+    ctx.ellipse(166, 108, 14, 26, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#111111'
     ctx.lineWidth = 8
     ctx.lineCap = 'round'
     ctx.beginPath()
-    ctx.moveTo(52, 68)
-    ctx.quadraticCurveTo(86, 52, 118, 66)
-    ctx.moveTo(204, 68)
-    ctx.quadraticCurveTo(170, 52, 138, 66)
+    ctx.moveTo(86, 164)
+    ctx.quadraticCurveTo(128, 196, 172, 164)
     ctx.stroke()
-    ctx.strokeStyle = '#ef6c00'
-    ctx.lineWidth = 10
-    ctx.beginPath()
-    ctx.arc(128, 148, 42, 0.15 * Math.PI, 0.85 * Math.PI)
-    ctx.stroke()
-    ctx.fillStyle = '#ffcc80'
-    ctx.beginPath()
-    ctx.ellipse(128, 168, 16, 6, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = 'rgba(255,138,128,0.35)'
-    ctx.beginPath()
-    ctx.ellipse(58, 148, 14, 8, 0, 0, Math.PI * 2)
-    ctx.ellipse(198, 148, 14, 8, 0, 0, Math.PI * 2)
-    ctx.fill()
   } else {
     eye(86, 108, kind === 'boss' ? '#b71c1c' : '#3949ab')
     eye(170, 108, kind === 'boss' ? '#b71c1c' : '#3949ab')

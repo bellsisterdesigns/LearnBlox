@@ -60,6 +60,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
   const [powerBanner, setPowerBanner] = useState<string | null>(null)
   const [firstKoDrop, setFirstKoDrop] = useState(true)
   const [mission, setMission] = useState<(typeof BRAWL_MISSIONS)[number] | null>(null)
+  const [champs, setChamps] = useState(false)
   const timers = useRef<number[]>([])
 
   const enemy = useMemo(() => enemyForWave(wave), [wave])
@@ -110,7 +111,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
   }
 
   function award(amount: number) {
-    const total = doubleCoins ? amount * 2 : amount
+    const total = (doubleCoins ? amount * 2 : amount) * (champs ? 2 : 1)
     ctx.addCoins(total)
     setEarned((n) => n + total)
   }
@@ -185,9 +186,8 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
         setImpact(null)
         if (remaining <= 0) {
           setEnemyPose('ko')
-          engineRef.current?.celebrateKo()
-          engineRef.current?.playHit('finisher')
-          ctx.playSfx('ko')
+          engineRef.current?.playFinisher('punch')
+          ctx.playSfx('finisher')
           const boss = wave % 5 === 0
           if (boss) {
             award(50)
@@ -213,7 +213,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
             setMission(BRAWL_MISSIONS[(wave - 1) % BRAWL_MISSIONS.length])
             setPerfect(false)
             setPhase('mission')
-          }, 700)
+          }, 1900)
         } else {
           setEnemyPose('idle')
           nextProblem()
@@ -276,7 +276,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           coins={ctx.coins}
           soundEnabled={ctx.soundEnabled}
           collectedCoins={ctx.secrets.math}
-          hudLeft={phase === 'mission' && mission ? mission.label : `Wave ${wave} · ♥ ${hearts} · Day ${ctx.mathDays}`}
+          hudLeft={phase === 'mission' && mission ? mission.label : `${champs ? 'CHAMPS 2x · ' : ''}Wave ${wave} · ♥ ${hearts} · Day ${ctx.mathDays}`}
           actionLabel="PUNCH"
           combat={{ name: enemy.name, hp: enemyHp, maxHp: enemy.maxHp, boss: wave % 5 === 0, wave }}
           mission={mission}
@@ -343,6 +343,17 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
             if (result === 'enemy') setSolveOpen(true)
           }}
           onSolve={(choice) => submitAnswer(choice)}
+          onPortal={(id) => {
+            if (id === 'champs') {
+              setChamps(true)
+              setPowerBanner('CHAMPS ARENA! 2x BloxCoins')
+              later(() => setPowerBanner(null), 1400)
+              const boss = enemyForWave(Math.max(5, wave))
+              setEnemyHp(Math.max(enemyHp, boss.maxHp + 2))
+              engineRef.current?.spawnChallenger({ name: 'Arena Boss', hp: boss.maxHp + 2, maxHp: boss.maxHp + 2, boss: true, wave })
+            }
+            if (id === 'return') setChamps(false)
+          }}
           engineRef={engineRef}
         />
       ) : null}

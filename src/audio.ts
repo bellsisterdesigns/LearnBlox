@@ -155,6 +155,13 @@ export function playSfx(name: SfxName, enabled: boolean): void {
       tone(ac, 1320, t + 0.07, 0.12, 'square', 0.07)
       tone(ac, 1760, t + 0.14, 0.1, 'triangle', 0.05)
       break
+    case 'finisher':
+      noise(ac, t, 0.28, 0.32, 500)
+      tone(ac, 70, t, 0.36, 'sawtooth', 0.2, 36)
+      tone(ac, 140, t + 0.04, 0.28, 'square', 0.14, 60)
+      tone(ac, 420, t + 0.08, 0.22, 'square', 0.1, 880)
+      tone(ac, 880, t + 0.16, 0.24, 'triangle', 0.08, 1320)
+      break
     case 'ko':
       tone(ac, 320, t, 0.22, 'sawtooth', 0.1, 80)
       noise(ac, t, 0.2, 0.16, 700)
