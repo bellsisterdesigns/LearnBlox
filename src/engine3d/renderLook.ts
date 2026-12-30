@@ -43,7 +43,7 @@ export function applySkyEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.
 
 export function worldFog(worldId: WorldId, sky: number) {
   if (worldId === 'rocket') return new THREE.FogExp2(sky, 0.012)
-  if (worldId === 'rivals') return new THREE.FogExp2(0x12081f, 0.014)
+  if (worldId === 'rivals') return new THREE.Fog(0x81d4fa, 48, 140)
   if (worldId === 'science') return new THREE.FogExp2(0x1a1030, 0.013)
   if (worldId === 'history') return new THREE.Fog(sky, 36, 118)
   return new THREE.Fog(sky, 40, 128)
@@ -52,7 +52,7 @@ export function worldFog(worldId: WorldId, sky: number) {
 export function worldLights(worldId: WorldId) {
   if (worldId === 'history') return { sky: 0xffe0b2, ground: 0x8d6e63, sun: 0xffcc80, hemi: 1.05, sunI: 1.2 }
   if (worldId === 'rocket') return { sky: 0x90caf9, ground: 0x1a237e, sun: 0xe3f2fd, hemi: 0.85, sunI: 0.95 }
-  if (worldId === 'rivals') return { sky: 0x80d8ff, ground: 0x1a237e, sun: 0xea80fc, hemi: 0.9, sunI: 0.85 }
+  if (worldId === 'rivals') return { sky: 0xe1f5fe, ground: 0x4fc3f7, sun: 0xfffde7, hemi: 1.25, sunI: 1.35 }
   if (worldId === 'science') return { sky: 0xea80fc, ground: 0x311b92, sun: 0xfff59d, hemi: 0.95, sunI: 1.05 }
   return { sky: 0xb3e5fc, ground: 0x558b2f, sun: 0xfff8e1, hemi: 1.15, sunI: 1.2 }
 }

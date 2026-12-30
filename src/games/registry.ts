@@ -19,9 +19,9 @@ export const mathBrawlArena: GameDefinition = {
 
 export const GAME_REGISTRY: GameDefinition[] = [
   mathBrawlArena,
+  mathRivals,
   historyTimeQuest,
   rocketSim,
-  mathRivals,
   scienceBattlegrounds,
   readingDungeon,
 ]

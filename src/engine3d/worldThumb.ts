@@ -18,10 +18,10 @@ const WORLD_FOR_GAME: Record<string, WorldId> = {
 }
 
 const SHOTS: Record<WorldId, { cam: [number, number, number]; look: [number, number, number] }> = {
-  math: { cam: [7.2, 4.4, 15.5], look: [0.4, 1.4, -1] },
+  math: { cam: [3.4, 2.6, 12.2], look: [0.2, 1.5, 4] },
   history: { cam: [8.5, 4.6, 16], look: [-3, 2.2, -8] },
   rocket: { cam: [7.4, 4.2, 15], look: [0, 3.2, -2] },
-  rivals: { cam: [6.2, 3.8, 15], look: [0, 1.3, -4] },
+  rivals: { cam: [3.6, 2.7, 14.4], look: [0.1, 1.5, 6] },
   science: { cam: [6.8, 4.2, 15], look: [0, 1.6, -4] },
 }
 
@@ -49,8 +49,8 @@ function paintSky(worldId: WorldId, top: number, bottom: number) {
     gradient.addColorStop(0, '#02030a')
     gradient.addColorStop(1, '#311b92')
   } else if (worldId === 'rivals') {
-    gradient.addColorStop(0, '#12081f')
-    gradient.addColorStop(1, '#00bcd4')
+    gradient.addColorStop(0, '#4fc3f7')
+    gradient.addColorStop(1, '#e1f5fe')
   } else if (worldId === 'science') {
     gradient.addColorStop(0, '#4a148c')
     gradient.addColorStop(1, '#ea80fc')
@@ -60,11 +60,11 @@ function paintSky(worldId: WorldId, top: number, bottom: number) {
   }
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, 512, 256)
-  if (worldId === 'rocket' || worldId === 'rivals') {
+  if (worldId === 'rocket') {
     ctx.fillStyle = '#ffffff'
     for (let i = 0; i < 70; i++) ctx.fillRect((i * 47) % 512, (i * 29) % 170, 2, 2)
   }
-  if (worldId === 'math' || worldId === 'history') {
+  if (worldId === 'math' || worldId === 'history' || worldId === 'rivals') {
     ctx.fillStyle = worldId === 'history' ? '#ff7043' : '#fff176'
     ctx.beginPath()
     ctx.arc(400, 54, 22, 0, Math.PI * 2)
@@ -107,7 +107,7 @@ export function renderWorldThumb(gameId: string, avatar: AvatarLoadout, petStage
 
   const player = createAvatar(avatar)
   player.position.copy(world.spawn)
-  player.rotation.y = Math.PI
+  player.rotation.y = Math.PI * 0.15
   scene.add(player)
   const pet = createPet(petStage)
   pet.position.set(world.spawn.x + 1.2, 0.1, world.spawn.z + 0.6)

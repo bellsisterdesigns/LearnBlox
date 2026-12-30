@@ -239,14 +239,29 @@ export function denimTexture(): THREE.CanvasTexture {
   return texture
 }
 
-export function faceTexture(kind: 'hero' | 'enemy' | 'boss' | 'robot' | 'visor'): THREE.CanvasTexture {
+export function faceTexture(kind: 'hero' | 'enemy' | 'boss' | 'robot' | 'visor' | 'pet'): THREE.CanvasTexture {
   const key = `face:${kind}`
   const hit = cache.get(key)
   if (hit) return hit
   const node = canvas(128)
   const ctx = node.getContext('2d')!
   ctx.clearRect(0, 0, 128, 128)
-  if (kind === 'robot' || kind === 'visor') {
+  if (kind === 'pet') {
+    ctx.fillStyle = '#3e2723'
+    ctx.fillRect(34, 46, 16, 18)
+    ctx.fillRect(78, 46, 16, 18)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(38, 50, 6, 6)
+    ctx.fillRect(82, 50, 6, 6)
+    ctx.fillStyle = '#5d4037'
+    ctx.beginPath()
+    ctx.ellipse(64, 78, 10, 7, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#ff8a80'
+    ctx.beginPath()
+    ctx.ellipse(64, 92, 8, 5, 0, 0, Math.PI)
+    ctx.fill()
+  } else if (kind === 'robot' || kind === 'visor') {
     ctx.fillStyle = kind === 'visor' ? '#00e5ff' : '#263238'
     ctx.fillRect(18, 42, 92, 28)
     ctx.fillStyle = '#e0f7fa'

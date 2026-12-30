@@ -115,8 +115,8 @@ export function ShopStage({
         player.rotation.x = 0
         swingLimbs(player, time, false)
       }
-      camera.position.set(2.3, 2.15, 3.5)
-      camera.lookAt(0.2, 1.15, 0)
+      camera.position.set(3.8, 2.7, 5.8)
+      camera.lookAt(0.1, 1.55, 0)
       renderer.render(scene, camera)
     }
     tick()

@@ -14,15 +14,17 @@ export function GameThumb({
   const loadout = avatar ?? { hat: 'cap', gloves: 'classic', outfit: 'classic-blue', effect: 'classic-pow' }
   const [src, setSrc] = useState<string | null>(null)
 
+  const comingSoon = id !== 'math-brawl' && id !== 'math-rivals'
+
   useEffect(() => {
-    if (id === 'reading-dungeon') return
+    if (comingSoon) return
     const handle = window.setTimeout(() => {
       setSrc(renderWorldThumb(id, loadout, petStage))
     }, 0)
     return () => window.clearTimeout(handle)
-  }, [id, loadout.hat, loadout.gloves, loadout.outfit, petStage])
+  }, [comingSoon, id, loadout.hat, loadout.gloves, loadout.outfit, petStage])
 
-  if (id === 'reading-dungeon') {
+  if (comingSoon) {
     return (
       <svg viewBox="0 0 320 180" className="game-thumb" aria-hidden="true">
         <rect width="320" height="180" fill="#1b2428" />

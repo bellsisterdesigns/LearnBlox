@@ -61,8 +61,8 @@ export function renderShopThumb(options: {
     const pet = createPet(options.petStage ?? 1)
     pet.position.set(0, 0.1, 0)
     scene.add(pet)
-    camera.position.set(1.5, 1.35, 2.1)
-    camera.lookAt(0, 0.55, 0)
+    camera.position.set(1.8, 1.45, 2.5)
+    camera.lookAt(0, 0.62, 0)
   } else {
     const avatar = createAvatar(options.avatar)
     scene.add(avatar)
@@ -77,8 +77,8 @@ export function renderShopThumb(options: {
       pet.position.set(0.85, 0.05, 0.35)
       scene.add(pet)
     }
-    camera.position.set(1.7, 1.85, 2.7)
-    camera.lookAt(0, 1.05, 0)
+    camera.position.set(2.15, 2.05, 3.6)
+    camera.lookAt(0, 1.35, 0)
   }
 
   gl.render(scene, camera)

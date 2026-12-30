@@ -204,6 +204,16 @@ function buildMath(): BuiltWorld {
   const colliders: Collider[] = []
   root.add(box(78, 0.4, 78, 0x43a047, 0, -0.2, 0, 'grass'))
   root.add(box(16, 0.08, 16, 0xe53935, 0, 0.04, -2, 'arena'))
+  for (const z of [-32, 32]) solid(root, colliders, 66, 4.2, 1.4, 0x1565c0, 0, 2.1, z, 'studs')
+  for (const x of [-32, 32]) solid(root, colliders, 1.4, 4.2, 66, 0x0d47a1, x, 2.1, 0, 'studs')
+  for (const x of [-24, -16, 16, 24]) {
+    solid(root, colliders, 6, 1.2, 2.2, 0xffca28, x, 0.6, 28, 'studs')
+    solid(root, colliders, 6, 1.2, 2.2, 0xff7043, x, 1.8, 30, 'studs')
+  }
+  palm(root, -26, 18)
+  palm(root, 26, 18)
+  palm(root, -26, -18)
+  palm(root, 26, -20)
   floorRing(root, 0xffd54f, 5.2)
   neonSign(root, 'ARENA', 0xffd54f, 0, 6.2, -14)
   cloud(root, -10, 10, -18)
@@ -512,48 +522,50 @@ function buildRocket(planetId: string, rocketPower: number): BuiltWorld {
 function buildRivals(): BuiltWorld {
   const root = new THREE.Group()
   const colliders: Collider[] = []
-  root.add(box(82, 0.4, 82, 0x1a237e, 0, -0.2, 0, 'neon'))
-  root.add(box(6, 0.2, 28, 0x00e5ff, 0, 0.8, -4, 'neon'))
-  solid(root, colliders, 6, 0.4, 10, 0x3949ab, 0, 0.9, -2, 'neon')
-  floorRing(root, 0x00e5ff, 4.4)
-  neonSign(root, 'DUELS', 0xff4fd8, 0, 6.2, -13)
-  root.add(box(0.18, 5.5, 0.18, 0x00e5ff, -3.2, 2.75, -12))
-  root.add(box(0.18, 5.5, 0.18, 0xff4fd8, 3.2, 2.75, -12))
-  root.add(box(6.8, 0.22, 0.22, 0x00e5ff, 0, 5.5, -12))
-  for (const x of [-16, 16]) {
-    solid(root, colliders, 1.2, 2.4, 18, 0x311b92, x, 1.2, -2, 'neon')
-    root.add(box(0.12, 0.12, 16, 0x00e5ff, x > 0 ? x - 0.7 : x + 0.7, 2.5, -2))
+  root.add(box(82, 0.4, 82, 0x1565c0, 0, -0.2, 0, 'neon'))
+  root.add(box(10, 0.16, 8, 0x1565c0, 0, 0.08, 11, 'studs'))
+  floorRing(root, 0xfff176, 3.4)
+  neonSign(root, 'DUELS', 0xff4fd8, 0, 6.2, -14)
+  root.add(box(0.18, 5.5, 0.18, 0x00e5ff, -3.2, 2.75, -14))
+  root.add(box(0.18, 5.5, 0.18, 0xff4fd8, 3.2, 2.75, -14))
+  root.add(box(6.8, 0.22, 0.22, 0x00e5ff, 0, 5.5, -14))
+  for (const x of [-18, 18]) {
+    solid(root, colliders, 1.4, 3.2, 22, 0x5c6bc0, x, 1.6, -4, 'neon')
+    root.add(box(0.14, 0.14, 20, 0x00e5ff, x > 0 ? x - 0.8 : x + 0.8, 3.3, -4))
   }
-  solid(root, colliders, 2.4, 1.3, 2.4, 0x7c4dff, -5, 0.65, 0, 'neon')
-  solid(root, colliders, 2.4, 1.3, 2.4, 0x00bcd4, 5, 0.65, -2, 'neon')
-  root.add(box(2.5, 0.08, 2.5, 0xff4fd8, -5, 1.34, 0))
-  root.add(box(2.5, 0.08, 2.5, 0x00e5ff, 5, 1.34, -2))
-  stairs(root, colliders, 0, -5.2, 3, 0x5c6bc0, 'neon')
-  solid(root, colliders, 3, 1.2, 3, 0x3949ab, 0, 0.6, -8.4, 'neon')
+  solid(root, colliders, 2.6, 1.5, 2.6, 0x7c4dff, -5.2, 0.75, 1.2, 'studs')
+  solid(root, colliders, 2.6, 1.5, 2.6, 0x00bcd4, 5.2, 0.75, -0.4, 'studs')
+  solid(root, colliders, 2.2, 1.2, 2.2, 0xff7043, -2.4, 0.6, -4.2, 'studs')
+  solid(root, colliders, 2.2, 1.2, 2.2, 0xffca28, 2.6, 0.6, -5.4, 'studs')
+  stairs(root, colliders, -8, 2.4, 4, 0x42a5f5, 'studs')
+  stairs(root, colliders, 8, 2.4, 4, 0xec407a, 'studs')
+  solid(root, colliders, 5.2, 0.4, 8, 0x1e88e5, -8, 1.6, -3.2, 'neon')
+  solid(root, colliders, 5.2, 0.4, 8, 0xd81b60, 8, 1.6, -3.2, 'neon')
+  root.add(box(5.4, 0.08, 8.2, 0x00e5ff, -8, 1.84, -3.2))
+  root.add(box(5.4, 0.08, 8.2, 0xff4fd8, 8, 1.84, -3.2))
+  solid(root, colliders, 4, 0.5, 4, 0x3949ab, 0, 0.25, -9.2, 'studs')
   root.add(box(2.6, 0.12, 2.6, 0x76ff03, -12, 0.08, 8))
   root.add(box(2.6, 0.12, 2.6, 0x76ff03, 12, 0.08, 8))
   root.add(box(2.6, 0.12, 2.6, 0x76ff03, 0, 0.08, -16))
-  root.add(box(4, 0.08, 48, 0x00e5ff, -12, 0.05, -4, 'neon'))
-  root.add(box(4, 0.08, 48, 0xff4fd8, 12, 0.05, -4, 'neon'))
-  solid(root, colliders, 2.2, 1.6, 2.2, 0x7c4dff, -12, 0.8, -18, 'neon')
-  solid(root, colliders, 2.2, 1.6, 2.2, 0x00bcd4, 12, 0.8, -18, 'neon')
-  const fighter = makeFighter('Rival Bot', 0x7c4dff, 0, 0, -6, false, 'visor')
+  root.add(box(4.2, 0.08, 42, 0x00e5ff, -12, 0.05, -2, 'neon'))
+  root.add(box(4.2, 0.08, 42, 0xff4fd8, 12, 0.05, -2, 'neon'))
+  const fighter = makeFighter('Rival Bot', 0x7c4dff, 0, 0, -7, false, 'visor')
   root.add(fighter.group)
   const coins = addCoins(root, [
-    [-5, 2.2, 0],
-    [5, 2.2, -2],
+    [-5.2, 2.3, 1.2],
+    [5.2, 2.3, -0.4],
     [10, 0.9, 8],
   ])
   return {
     root,
     colliders,
-    targets: [{ id: 'rival', label: 'Rival', kind: 'rival', x: 0, y: 1, z: -6, radius: 3.6 }],
+    targets: [{ id: 'rival', label: 'Rival', kind: 'rival', x: 0, y: 1.2, z: -7, radius: 3.6 }],
     coins,
-    spawn: new THREE.Vector3(0, 0, 9),
-    sky: 0x0d1333,
-    skyTop: 0x000010,
+    spawn: new THREE.Vector3(0, 0, 3.4),
+    sky: 0x81d4fa,
+    skyTop: 0x4fc3f7,
     gravity: 22,
-    pedestal: { x: -5, z: 0, top: 1.3 },
+    pedestal: { x: -5.2, z: 1.2, top: 1.5 },
     fighter,
     bounds: 38,
     pads: [
@@ -562,7 +574,7 @@ function buildRivals(): BuiltWorld {
       { kind: 'speed', x: 0, z: -16, r: 1.4 },
     ],
     missions: [],
-    objective: { x: 0, z: -6, label: 'Tag the Rival' },
+    objective: { x: 0, z: -7, label: 'Tag the Rival' },
     rings: [],
     spawnZones: [],
     update: () => undefined,

@@ -7,7 +7,7 @@ export const historyTimeQuest: GameDefinition = {
   subject: 'History',
   gradeLevel: '3rd & 4th Grade',
   tagline: 'Charge the time portal, collect relics, and crack detective cases.',
-  status: 'playable',
+  status: 'coming-soon',
   accentColor: '#8d6e63',
   component: HistoryQuest,
 }

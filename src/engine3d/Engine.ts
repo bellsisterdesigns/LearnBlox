@@ -36,7 +36,7 @@ interface RemoteActor {
 const JUMP_SPEED = 12
 const STEP = 0.55
 const RADIUS = 0.38
-const HEIGHT = 1.85
+const HEIGHT = 2.2
 
 export function createEngine(options: EngineOptions): EngineApi {
   const renderer = new THREE.WebGLRenderer({
@@ -76,6 +76,7 @@ export function createEngine(options: EngineOptions): EngineApi {
 
   const player = createAvatar(options.avatar)
   player.position.copy(world.spawn)
+  player.rotation.y = 0
   scene.add(player)
 
   let pet = createPet(options.petStage)
@@ -302,7 +303,8 @@ export function createEngine(options: EngineOptions): EngineApi {
   function tick() {
     if (disposed) return
     raf = requestAnimationFrame(tick)
-    const dt = Math.min(0.033, clock.getDelta())
+    const rawDt = clock.getDelta()
+    const dt = Math.min(0.05, rawDt)
     const time = clock.elapsedTime
     world.update(dt, time)
     updateFighter(dt, time)
@@ -407,7 +409,7 @@ export function createEngine(options: EngineOptions): EngineApi {
     if (dashT > 0) dashT -= dt
 
     if (emoteId) {
-      emoteT += dt
+      emoteT += rawDt
       applyEmote(player, emoteId, emoteT, emoteDuration)
       const bob = Number(player.userData.emoteBob ?? 0)
       if (emoteId === 'dance') player.position.y = top + bob
@@ -438,6 +440,8 @@ export function createEngine(options: EngineOptions): EngineApi {
       pet.position.lerp(follow, 1 - Math.pow(0.0008, dt))
       pet.position.y = player.position.y + 0.12 + Math.abs(Math.sin(time * 9)) * 0.28
       pet.rotation.y = yaw
+      const tail = pet.userData.tail as THREE.Mesh | undefined
+      if (tail) tail.rotation.y = Math.sin(time * 8) * 0.55
     }
 
     for (const actor of remotes.values()) {
@@ -520,7 +524,7 @@ export function createEngine(options: EngineOptions): EngineApi {
 
     if (shake > 0) shake -= dt
 
-    const eye = player.position.clone().add(new THREE.Vector3(0, 1.62, 0))
+    const eye = player.position.clone().add(new THREE.Vector3(0, 1.85, 0))
     const shakeX = shake > 0 ? (Math.random() - 0.5) * 0.12 : 0
     if (cameraMode === 'first' && !emoteId) {
       camera.position.copy(eye)
@@ -529,13 +533,13 @@ export function createEngine(options: EngineOptions): EngineApi {
     } else {
       const dist = 6
       const shoulder = 0.85
-      const backX = Math.sin(yaw) * dist + Math.cos(yaw) * shoulder
-      const backZ = Math.cos(yaw) * dist - Math.sin(yaw) * shoulder
-      camera.position.set(player.position.x + backX + shakeX, player.position.y + 3 - pitch * 1.1, player.position.z + backZ)
+      const backX = -Math.sin(yaw) * dist + Math.cos(yaw) * shoulder
+      const backZ = -Math.cos(yaw) * dist - Math.sin(yaw) * shoulder
+      camera.position.set(player.position.x + backX + shakeX, player.position.y + 3.2 - pitch * 1.1, player.position.z + backZ)
       camera.lookAt(
-        player.position.x - Math.sin(yaw) * 1.4 + Math.cos(yaw) * 0.25,
-        player.position.y + 1.55 + pitch * 1.4,
-        player.position.z + Math.cos(yaw) * 1.4 - Math.sin(yaw) * 0.25,
+        player.position.x - Math.sin(yaw) * 3.2,
+        player.position.y + 1.65 + pitch * 1.4,
+        player.position.z - Math.cos(yaw) * 3.2,
       )
     }
 
@@ -557,6 +561,8 @@ export function createEngine(options: EngineOptions): EngineApi {
       remotes: remotes.size,
       spawnX: world.spawn.x,
       spawnZ: world.spawn.z,
+      facing: player.rotation.y,
+      cameraZ: camera.position.z,
       bounds: world.bounds,
       objective: mission ?? world.objective,
       pedestal: world.pedestal,
@@ -799,9 +805,9 @@ function addSky(scene: THREE.Scene, worldId: WorldId, bottom: number, top: numbe
       gradient.addColorStop(0.55, '#1a237e')
       gradient.addColorStop(1, '#311b92')
     } else if (worldId === 'rivals') {
-      gradient.addColorStop(0, '#12081f')
-      gradient.addColorStop(0.5, '#4a148c')
-      gradient.addColorStop(1, '#00bcd4')
+      gradient.addColorStop(0, '#4fc3f7')
+      gradient.addColorStop(0.55, '#81d4fa')
+      gradient.addColorStop(1, '#e1f5fe')
     } else if (worldId === 'science') {
       gradient.addColorStop(0, '#4a148c')
       gradient.addColorStop(0.5, '#7c4dff')
@@ -812,9 +818,20 @@ function addSky(scene: THREE.Scene, worldId: WorldId, bottom: number, top: numbe
     }
     ctx.fillStyle = gradient
     ctx.fillRect(0, 0, 512, 256)
-    if (worldId === 'rocket' || worldId === 'rivals') {
+    if (worldId === 'rocket') {
       ctx.fillStyle = '#ffffff'
       for (let i = 0; i < 80; i++) ctx.fillRect((i * 47) % 512, (i * 29) % 180, 2, 2)
+    }
+    if (worldId === 'rivals') {
+      ctx.fillStyle = '#fff176'
+      ctx.beginPath()
+      ctx.arc(410, 52, 24, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(255,255,255,0.88)'
+      for (const [x, y] of [[70, 64], [190, 46], [300, 78]] as [number, number][]) {
+        ctx.fillRect(x, y, 48, 14)
+        ctx.fillRect(x + 12, y - 10, 26, 12)
+      }
     }
     if (worldId === 'rocket') {
       ctx.fillStyle = 'rgba(234,128,252,0.28)'
@@ -838,10 +855,10 @@ function addSky(scene: THREE.Scene, worldId: WorldId, bottom: number, top: numbe
       }
     }
     if (worldId === 'rivals') {
-      ctx.fillStyle = '#0d1333'
-      for (let i = 0; i < 12; i++) ctx.fillRect(20 + i * 42, 150 - (i % 4) * 16, 28, 80)
+      ctx.fillStyle = '#1565c0'
+      for (let i = 0; i < 12; i++) ctx.fillRect(20 + i * 42, 168 - (i % 4) * 14, 28, 70)
       ctx.fillStyle = '#00e5ff'
-      for (let i = 0; i < 12; i++) ctx.fillRect(26 + i * 42, 160 - (i % 4) * 16, 6, 8)
+      for (let i = 0; i < 12; i++) ctx.fillRect(26 + i * 42, 176 - (i % 4) * 14, 6, 8)
     }
   }
   const texture = new THREE.CanvasTexture(canvas)
