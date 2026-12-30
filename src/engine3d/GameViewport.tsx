@@ -5,7 +5,7 @@ import { useAppState } from '../state/AppState'
 import type { AvatarLoadout } from '../types'
 import { createEngine } from './Engine'
 import { EMOTES, emoteById, type EmoteId } from './emotes'
-import type { CameraMode, CombatHud, EngineApi, HitFx, MissionDef, WorldId } from './types'
+import type { CameraMode, CombatHud, EngineApi, HitFx, MissionDef, PowerKind, WorldId } from './types'
 import './engine3d.css'
 
 export interface SolveChoice {
@@ -47,6 +47,9 @@ export interface GameViewportProps {
   mission?: MissionDef | null
   onMission?: (id: string) => void
   missionLocked?: boolean
+  onHurt?: () => void
+  onPickup?: (kind: PowerKind | 'crate' | 'crown' | 'drone') => void
+  onTag?: () => void
 }
 
 export function GameViewport(props: GameViewportProps) {
@@ -94,6 +97,10 @@ export function GameViewport(props: GameViewportProps) {
         playSfx('fanfare')
         props.onMission?.(id)
       },
+      onHurt: () => props.onHurt?.(),
+      onPickup: (kind) => props.onPickup?.(kind),
+      onTag: () => props.onTag?.(),
+      onSfx: (name) => playSfx(name),
     })
     startWorldMusic(props.worldId, props.soundEnabled)
     engineRef.current = engine
@@ -173,6 +180,7 @@ export function GameViewport(props: GameViewportProps) {
       }
       mp.publishPose({
         ...pose,
+        yaw: pose.facing,
         worldId: props.worldId,
         score: props.coins,
       })

@@ -77,8 +77,8 @@ export function renderShopThumb(options: {
       pet.position.set(0.85, 0.05, 0.35)
       scene.add(pet)
     }
-    camera.position.set(2.15, 2.05, 3.6)
-    camera.lookAt(0, 1.35, 0)
+    camera.position.set(2.85, 2.45, 4.85)
+    camera.lookAt(0, 1.42, 0)
   }
 
   gl.render(scene, camera)

@@ -92,25 +92,66 @@ function coversHair(hat: string) {
   return hat === 'knight-helm' || hat === 'dino-hood' || hat === 'astro-helmet'
 }
 
-function addHair(group: THREE.Group) {
+function wearsHat(hat: string) {
+  return Boolean(hat) && hat !== 'none'
+}
+
+function addHair(group: THREE.Group, tucked: boolean) {
   const hair = new THREE.Group()
   hair.userData.hair = true
   const brown = 0x6d4c41
   const dark = 0x4e342e
   const light = 0x8d6e63
-  hair.add(box(0.68, 0.2, 0.68, brown, 0, 2.46, 0))
-  hair.add(box(0.6, 0.16, 0.2, dark, 0, 2.36, 0.28))
-  hair.add(box(0.16, 0.34, 0.16, brown, -0.2, 2.66, 0.06))
-  hair.add(box(0.14, 0.42, 0.14, light, -0.05, 2.74, -0.04))
-  hair.add(box(0.16, 0.36, 0.16, brown, 0.13, 2.7, 0.02))
-  hair.add(box(0.13, 0.3, 0.13, dark, 0.24, 2.62, -0.1))
+  hair.add(box(0.68, 0.16, 0.68, brown, 0, tucked ? 2.34 : 2.46, 0))
+  hair.add(box(0.6, 0.14, 0.2, dark, 0, 2.34, 0.28))
+  if (!tucked) {
+    hair.add(box(0.16, 0.34, 0.16, brown, -0.2, 2.66, 0.06))
+    hair.add(box(0.14, 0.42, 0.14, light, -0.05, 2.74, -0.04))
+    hair.add(box(0.16, 0.36, 0.16, brown, 0.13, 2.7, 0.02))
+    hair.add(box(0.13, 0.3, 0.13, dark, 0.24, 2.62, -0.1))
+  } else {
+    hair.add(box(0.14, 0.1, 0.14, brown, -0.18, 2.4, 0.04))
+    hair.add(box(0.12, 0.1, 0.12, light, 0.12, 2.4, -0.02))
+  }
   hair.add(box(0.13, 0.2, 0.34, brown, -0.3, 2.28, -0.04))
   hair.add(box(0.13, 0.2, 0.34, brown, 0.3, 2.28, -0.04))
-  hair.add(box(0.52, 0.18, 0.16, dark, 0.04, 2.32, -0.28))
+  hair.add(box(0.52, 0.16, 0.16, dark, 0.04, 2.3, -0.28))
   group.add(hair)
 }
 
-export function createAvatar(avatar: AvatarLoadout): THREE.Group {
+export function createHeldBlaster(): THREE.Group {
+  const gun = new THREE.Group()
+  gun.userData.heldBlaster = true
+  gun.add(box(0.12, 0.12, 0.42, 0x311b92, 0, 0, 0.08))
+  gun.add(box(0.1, 0.1, 0.28, 0x7c4dff, 0, 0.02, 0.38))
+  const muzzle = box(0.08, 0.08, 0.12, 0x00e5ff, 0, 0.02, 0.56)
+  muzzle.material = mat(0x00e5ff, { emissive: 0x00e5ff, emissiveIntensity: 1.4 })
+  gun.add(muzzle)
+  gun.add(box(0.08, 0.16, 0.1, 0xff4fd8, 0, -0.1, 0.02))
+  const halo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.35 }),
+  )
+  halo.position.set(0, 0.02, 0.62)
+  gun.add(halo)
+  gun.position.set(0.02, -0.52, 0.18)
+  gun.rotation.x = -0.15
+  return gun
+}
+
+export function createContactShadow(radius = 0.52): THREE.Mesh {
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 18),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }),
+  )
+  shadow.rotation.x = -Math.PI / 2
+  shadow.position.y = 0.03
+  shadow.userData.contactShadow = true
+  shadow.renderOrder = 1
+  return shadow
+}
+
+export function createAvatar(avatar: AvatarLoadout, held: 'blaster' | null = null): THREE.Group {
   const group = new THREE.Group()
   const accent = OUTFIT_COLORS[avatar.outfit] ?? '#1e88e5'
   const shirt = new THREE.Color(accent).getHex()
@@ -134,10 +175,15 @@ export function createAvatar(avatar: AvatarLoadout): THREE.Group {
   rightLeg.add(box(0.28, 0.14, 0.36, shirt, 0, -0.5, 0.04))
   leftLeg.add(box(0.3, 0.06, 0.38, 0xf5f5f5, 0, -0.58, 0.04))
   rightLeg.add(box(0.3, 0.06, 0.38, 0xf5f5f5, 0, -0.58, 0.04))
+  leftLeg.add(box(0.18, 0.05, 0.12, 0xfff176, 0, -0.46, 0.2))
+  rightLeg.add(box(0.18, 0.05, 0.12, 0xfff176, 0, -0.46, 0.2))
   group.add(head, neck, torso, leftArm, rightArm, leftLeg, rightLeg, facePlate('hero', 2.08, 0.34))
-  if (!coversHair(avatar.hat)) addHair(group)
+  group.add(box(0.78, 0.16, 0.44, 0x102027, 0, 1.62, 0))
+  if (!coversHair(avatar.hat)) addHair(group, wearsHat(avatar.hat))
   addHat(group, avatar.hat)
-  group.userData.limbs = { leftArm, rightArm, leftLeg, rightLeg, rightHand }
+  if (held === 'blaster') rightArm.add(createHeldBlaster())
+  group.add(createContactShadow())
+  group.userData.limbs = { leftArm, rightArm, leftLeg, rightLeg, rightHand, torso }
   return group
 }
 
@@ -177,6 +223,7 @@ export function createPet(stage: number): THREE.Group {
   group.userData.tail = tail
   group.add(box(0.14, 0.24, 0.14, color, -0.18, 0.12, 0.2))
   group.add(box(0.14, 0.24, 0.14, color, 0.18, 0.12, 0.2))
+  group.add(createContactShadow(0.38))
   if (stage >= 3) {
     group.add(box(0.12, 0.28, 0.12, 0xffe0b2, -0.16, 1.02, 0.18))
     group.add(box(0.12, 0.28, 0.12, 0xffe0b2, 0.16, 1.02, 0.18))
@@ -239,6 +286,7 @@ export function createBlockyFoe(color: number, scale = 1, boss = false, face: 'e
   }
   group.userData.limbs = { leftArm, rightArm, leftLeg, rightLeg }
   group.userData.boss = boss
+  group.add(createContactShadow(boss ? 0.9 : 0.5))
   return group
 }
 
@@ -273,24 +321,39 @@ export function createFirstPersonTool(
   return group
 }
 
-export function swingLimbs(avatar: THREE.Group, t: number, moving: boolean, jumping = false) {
+export function swingLimbs(
+  avatar: THREE.Group,
+  t: number,
+  moving: boolean,
+  jumping = false,
+  speed = moving ? 1 : 0,
+  punch = 0,
+  land = 0,
+) {
   const limbs = avatar.userData.limbs as
     | {
         leftArm: THREE.Mesh
         rightArm: THREE.Mesh
         leftLeg: THREE.Mesh
         rightLeg: THREE.Mesh
+        torso?: THREE.Mesh
       }
     | undefined
   if (!limbs) return
-  const swing = jumping ? 0 : moving ? Math.sin(t * 10) * 0.55 : 0
-  limbs.leftArm.rotation.x = jumping ? -0.9 : swing
-  limbs.rightArm.rotation.x = jumping ? -0.9 : -swing
-  limbs.leftArm.rotation.z = jumping ? 0.35 : 0
-  limbs.rightArm.rotation.z = jumping ? -0.35 : 0
-  limbs.leftLeg.rotation.x = jumping ? 0.55 : -swing
-  limbs.rightLeg.rotation.x = jumping ? -0.25 : swing
-  avatar.rotation.x = 0
+  const pace = Math.min(1.35, Math.max(0, speed))
+  const stride = jumping ? 0 : moving ? Math.sin(t * (8 + pace * 6)) * (0.35 + pace * 0.42) : Math.sin(t * 2.2) * 0.04
+  const breathe = moving || jumping ? 0 : Math.sin(t * 2.4) * 0.03
+  limbs.leftArm.rotation.x = jumping ? -1.05 : punch > 0 ? 0.2 : stride
+  limbs.rightArm.rotation.x = jumping ? -1.05 : punch > 0 ? -1.35 * Math.sin((1 - punch) * Math.PI) : -stride
+  limbs.leftArm.rotation.z = jumping ? 0.42 : 0.04
+  limbs.rightArm.rotation.z = jumping ? -0.42 : punch > 0 ? -0.2 : -0.04
+  limbs.leftLeg.rotation.x = jumping ? 0.7 : -stride
+  limbs.rightLeg.rotation.x = jumping ? -0.35 : stride
+  if (limbs.torso) limbs.torso.position.y = 1.28 + breathe
+  avatar.rotation.x = jumping ? 0.08 : moving ? -0.08 * pace : 0
+  avatar.scale.y = land > 0 ? 1 - land * 0.12 : 1
+  avatar.scale.x = land > 0 ? 1 + land * 0.06 : 1
+  avatar.scale.z = land > 0 ? 1 + land * 0.06 : 1
 }
 
 export function applyEmote(avatar: THREE.Group, emote: string, t: number, duration: number) {
@@ -353,7 +416,7 @@ export function createHpBar(name: string, hp: number, maxHp: number, boss: boole
   const texture = new THREE.CanvasTexture(canvas)
   const material = new THREE.SpriteMaterial({ map: texture, depthTest: false })
   const sprite = new THREE.Sprite(material)
-  sprite.scale.set(boss ? 3.2 : 2.4, boss ? 1.15 : 0.9, 1)
+  sprite.scale.set(boss ? 2.6 : 1.8, boss ? 0.95 : 0.68, 1)
   sprite.position.y = boss ? 3.6 : 2.15
   sprite.userData.hpBar = true
   return sprite

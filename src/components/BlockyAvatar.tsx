@@ -26,6 +26,7 @@ export function BlockyAvatar({ avatar, size = 72, pose = 'idle', title = 'Blocky
   const punch = pose === 'punch'
   const hurt = pose === 'hurt'
   const hair = !coversHair(avatar.hat)
+  const tuckedHair = hair && Boolean(avatar.hat) && avatar.hat !== 'none'
 
   return (
     <svg
@@ -76,10 +77,14 @@ export function BlockyAvatar({ avatar, size = 72, pose = 'idle', title = 'Blocky
         <g>
           <rect x="21" y="12" width="38" height="10" rx="2" fill="#6d4c41" />
           <rect x="24" y="18" width="10" height="5" fill="#4e342e" />
-          <rect x="26" y="6" width="7" height="10" rx="1.5" fill="#6d4c41" />
-          <rect x="35" y="3" width="7" height="12" rx="1.5" fill="#8d6e63" />
-          <rect x="45" y="5" width="7" height="11" rx="1.5" fill="#6d4c41" />
-          <rect x="53" y="8" width="6" height="9" rx="1.5" fill="#4e342e" />
+          {tuckedHair ? null : (
+            <>
+              <rect x="26" y="6" width="7" height="10" rx="1.5" fill="#6d4c41" />
+              <rect x="35" y="3" width="7" height="12" rx="1.5" fill="#8d6e63" />
+              <rect x="45" y="5" width="7" height="11" rx="1.5" fill="#6d4c41" />
+              <rect x="53" y="8" width="6" height="9" rx="1.5" fill="#4e342e" />
+            </>
+          )}
         </g>
       ) : null}
       <ellipse cx="33" cy="29" rx="3.4" ry="4" fill={hurt ? '#b71c1c' : '#1a237e'} />

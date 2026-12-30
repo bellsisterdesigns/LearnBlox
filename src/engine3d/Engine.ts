@@ -4,6 +4,7 @@ import {
   applyEmote,
   createAvatar,
   createBlockyFoe,
+  createContactShadow,
   createFirstPersonTool,
   createHpBar,
   createNameTag,
@@ -19,7 +20,9 @@ import type {
   EngineOptions,
   HitFx,
   LocalPose,
+  PowerKind,
   RemoteAvatarState,
+  StrikeResult,
   WorldId,
   WorldTarget,
 } from './types'
@@ -33,10 +36,20 @@ interface RemoteActor {
   emoteId: string | null
 }
 
+interface Bolt {
+  mesh: THREE.Mesh
+  vel: THREE.Vector3
+  life: number
+  fromPlayer: boolean
+  hostile: boolean
+}
+
 const JUMP_SPEED = 12
 const STEP = 0.55
 const RADIUS = 0.38
 const HEIGHT = 2.2
+const TURN_SPEED = 14
+const FACE_ARENA = Math.PI
 
 export function createEngine(options: EngineOptions): EngineApi {
   const renderer = new THREE.WebGLRenderer({
@@ -48,16 +61,20 @@ export function createEngine(options: EngineOptions): EngineApi {
   applyRendererLook(renderer)
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 240)
+  const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 260)
   const world = buildWorld(options.worldId, {
     eraId: options.eraId,
     planetId: options.planetId,
     rocketPower: options.rocketPower,
   })
+  const crates = (world.crates ??= [])
+  const orbs = (world.orbs ??= [])
+  const drones = (world.drones ??= [])
+  const cover = (world.cover ??= [])
   const lights = worldLights(options.worldId)
   const hemi = new THREE.HemisphereLight(lights.sky, lights.ground, lights.hemi)
   const sun = new THREE.DirectionalLight(lights.sun, lights.sunI)
-  sun.position.set(10, 18, 8)
+  sun.position.set(14, 22, 10)
   sun.castShadow = true
   sun.shadow.mapSize.set(1024, 1024)
   sun.shadow.camera.near = 1
@@ -71,17 +88,20 @@ export function createEngine(options: EngineOptions): EngineApi {
   scene.add(hemi, sun)
   scene.add(world.root)
   addSky(scene, options.worldId, world.sky, world.skyTop)
+  addBlockyClouds(scene, options.worldId)
   const envTarget = applySkyEnvironment(renderer, scene, world.skyTop, world.sky)
   scene.fog = worldFog(options.worldId, world.sky)
 
-  const player = createAvatar(options.avatar)
+  const player = createAvatar(options.avatar, options.worldId === 'rivals' ? 'blaster' : null)
   player.position.copy(world.spawn)
-  player.rotation.y = 0
+  player.rotation.y = FACE_ARENA
   scene.add(player)
 
   let pet = createPet(options.petStage)
   pet.visible = !options.petSleeping
   scene.add(pet)
+  const petShadow = createContactShadow(0.4)
+  scene.add(petShadow)
 
   const toolKind =
     options.worldId === 'rivals'
@@ -100,13 +120,17 @@ export function createEngine(options: EngineOptions): EngineApi {
   for (const coin of world.coins) coin.mesh.visible = !collected.has(coin.id)
 
   let cameraMode: CameraMode = 'third'
-  let yaw = 0
+  let camYaw = 0
+  let faceYaw = FACE_ARENA
   let pitch = 0
   let moveX = 0
   let moveZ = 0
+  let velX = 0
+  let velZ = 0
   let vy = 0
   let onGround = true
   let punchT = 0
+  let landT = 0
   let shake = 0
   let walking = false
   let localAction = ''
@@ -128,8 +152,29 @@ export function createEngine(options: EngineOptions): EngineApi {
   let disposed = false
   const particles: THREE.Mesh[] = []
   const popups: { sprite: THREE.Sprite; life: number }[] = []
+  const bolts: Bolt[] = []
   let dustT = 0
-  let moteT = 0
+  let magnetT = 0
+  let speedT = 0
+  let shieldT = 0
+  let telegraphT = 0
+  let telegraphWait = 4.8
+  let rivalFireT = 2.6
+  let rivalCover = 0
+  let rivalVy = 0
+  let fireCool = 0
+  let rainLeft = 0
+  const camPos = new THREE.Vector3()
+  const lookPos = new THREE.Vector3()
+  let camReady = false
+  const telegraph = new THREE.Mesh(
+    new THREE.RingGeometry(0.7, 1.55, 28),
+    new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.0, side: THREE.DoubleSide }),
+  )
+  telegraph.rotation.x = -Math.PI / 2
+  telegraph.visible = false
+  scene.add(telegraph)
+  const rainCoins: THREE.Mesh[] = []
 
   function resize() {
     const width = options.canvas.clientWidth || window.innerWidth
@@ -208,7 +253,20 @@ export function createEngine(options: EngineOptions): EngineApi {
     const sprite = createPopup(text, color)
     sprite.position.copy(at)
     scene.add(sprite)
-    popups.push({ sprite, life: 0.8 })
+    popups.push({ sprite, life: 0.9 })
+  }
+
+  function shortestAngle(from: number, to: number) {
+    let delta = to - from
+    while (delta > Math.PI) delta -= Math.PI * 2
+    while (delta < -Math.PI) delta += Math.PI * 2
+    return delta
+  }
+
+  function turnToward(target: number, dt: number) {
+    const delta = shortestAngle(faceYaw, target)
+    const step = TURN_SPEED * dt
+    faceYaw += THREE.MathUtils.clamp(delta, -step, step)
   }
 
   function syncTarget() {
@@ -248,7 +306,8 @@ export function createEngine(options: EngineOptions): EngineApi {
       x: player.position.x,
       y: player.position.y,
       z: player.position.z,
-      yaw,
+      yaw: camYaw,
+      facing: faceYaw,
       walking,
       jumping: !onGround,
       action: localAction,
@@ -258,7 +317,7 @@ export function createEngine(options: EngineOptions): EngineApi {
   function upsertRemote(state: RemoteAvatarState) {
     let actor = remotes.get(state.id)
     if (!actor) {
-      const group = createAvatar(state.avatar)
+      const group = createAvatar(state.avatar, options.worldId === 'rivals' ? 'blaster' : null)
       group.add(createNameTag(state.nickname))
       scene.add(group)
       actor = { group, target: state, emoteT: 0, emoteId: null }
@@ -273,6 +332,47 @@ export function createEngine(options: EngineOptions): EngineApi {
     if (!nextEmote) actor.emoteId = null
   }
 
+  function grantPower(kind: PowerKind) {
+    if (kind === 'magnet') magnetT = 8
+    if (kind === 'speed') speedT = 6
+    if (kind === 'shield') shieldT = 7
+    popup(kind === 'magnet' ? 'MAGNET!' : kind === 'speed' ? 'SPEED!' : 'SHIELD!', player.position.clone().add(new THREE.Vector3(0, 2.2, 0)), '#fff176')
+    options.onPickup?.(kind)
+    options.onSfx?.('powerup')
+  }
+
+  function smashCrate(id: string) {
+    const crate = crates.find((item) => item.id === id && !item.broken)
+    if (!crate) return false
+    crate.broken = true
+    crate.mesh.visible = false
+    burst(0xffca28, crate.mesh.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 18)
+    popup('+15 COINS!', crate.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0)), '#ffd54f')
+    options.onPickup?.('crate')
+    options.onSfx?.('coin')
+    return true
+  }
+
+  function spawnBolt(from: THREE.Vector3, dir: THREE.Vector3, color: number, fromPlayer: boolean, hostile: boolean) {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.22, 1.05),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }),
+    )
+    mesh.position.copy(from)
+    mesh.lookAt(from.clone().add(dir))
+    scene.add(mesh)
+    bolts.push({ mesh, vel: dir.clone().normalize().multiplyScalar(hostile ? 16 : 28), life: 1.3, fromPlayer, hostile })
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.34, 8, 8),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35 }),
+    )
+    halo.position.copy(from)
+    halo.userData.v = dir.clone().normalize().multiplyScalar(hostile ? 16 : 28)
+    halo.userData.life = 0.28
+    scene.add(halo)
+    particles.push(halo)
+  }
+
   function updateFighter(dt: number, time: number) {
     if (!fighter) return
     const group = fighter.group
@@ -285,6 +385,65 @@ export function createEngine(options: EngineOptions): EngineApi {
       return
     }
     if (!group.visible) return
+
+    if (options.worldId === 'rivals') {
+      const spot = cover[rivalCover % Math.max(1, cover.length)] ?? { x: 0, z: -7 }
+      const dx = spot.x - group.position.x
+      const dz = spot.z - group.position.z
+      const dist = Math.hypot(dx, dz)
+      if (dist < 0.6) rivalCover = (rivalCover + 1) % Math.max(1, cover.length)
+      else {
+        group.position.x += (dx / dist) * 3.4 * dt
+        group.position.z += (dz / dist) * 3.4 * dt
+      }
+      rivalVy -= world.gravity * dt
+      group.position.y += rivalVy * dt
+      if (group.position.y <= 0) {
+        group.position.y = 0
+        rivalVy = 0
+        if (Math.random() < 0.012) rivalVy = 8.5
+      }
+      group.lookAt(player.position.x, group.position.y, player.position.z)
+      swingLimbs(group, time, dist > 0.6, group.position.y > 0.05)
+      rivalFireT -= dt
+      if (rivalFireT <= 0) {
+        rivalFireT = 1.55
+        const origin = group.position.clone().add(new THREE.Vector3(0, 1.3, 0))
+        const aim = player.position.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(origin)
+        spawnBolt(origin, aim, 0xff4fd8, false, true)
+        options.onSfx?.('blast')
+      }
+      return
+    }
+
+    if (options.worldId === 'math') {
+      telegraphWait -= dt
+      if (telegraphT > 0) {
+        telegraphT -= dt
+        telegraph.visible = true
+        telegraph.material.opacity = 0.35 + Math.sin(time * 12) * 0.2
+        const grow = 1 + (1.1 - telegraphT) * 0.8
+        telegraph.scale.setScalar(grow)
+        if (telegraphT <= 0) {
+          telegraph.visible = false
+          const hit = Math.hypot(player.position.x - telegraph.position.x, player.position.z - telegraph.position.z) < 1.7 && player.position.y < 1.1
+          burst(0xff1744, telegraph.position.clone().add(new THREE.Vector3(0, 0.2, 0)), 10)
+          if (hit && shieldT <= 0) {
+            options.onHurt?.()
+            options.onSfx?.('hit')
+            popup('OOF!', player.position.clone().add(new THREE.Vector3(0, 2, 0)), '#ff8a80')
+          } else if (!hit) {
+            popup('DODGE!', player.position.clone().add(new THREE.Vector3(0, 2.1, 0)), '#76ff03')
+          }
+          telegraphWait = 2.6
+        }
+      } else if (telegraphWait <= 0 && toPlayer < 9) {
+        telegraphT = 1.05
+        telegraph.position.set(player.position.x, 0.06, player.position.z)
+        telegraph.scale.setScalar(1)
+      }
+    }
+
     if (toPlayer < 4.2) {
       group.lookAt(player.position.x, group.position.y, player.position.z)
       swingLimbs(group, time, false)
@@ -300,6 +459,62 @@ export function createEngine(options: EngineOptions): EngineApi {
     swingLimbs(group, time, true)
   }
 
+  function updateBolts(dt: number) {
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const bolt = bolts[i]
+      bolt.life -= dt
+      bolt.mesh.position.addScaledVector(bolt.vel, dt)
+      if (bolt.hostile) {
+        if (bolt.mesh.position.distanceTo(player.position.clone().add(new THREE.Vector3(0, 1, 0))) < 0.85) {
+          if (shieldT <= 0 && player.position.y < 1.4) {
+            options.onHurt?.()
+            options.onSfx?.('hit')
+            popup('TAGGED!', player.position.clone().add(new THREE.Vector3(0, 2, 0)), '#ff8a80')
+          } else {
+            popup('DODGE!', player.position.clone().add(new THREE.Vector3(0, 2.1, 0)), '#76ff03')
+          }
+          bolt.life = 0
+        }
+      } else if (bolt.fromPlayer) {
+        for (const crate of crates) {
+          if (crate.broken) continue
+          if (bolt.mesh.position.distanceTo(crate.mesh.position.clone().add(new THREE.Vector3(0, 0.5, 0))) < 0.9) {
+            smashCrate(crate.id)
+            bolt.life = 0
+          }
+        }
+        for (const drone of drones) {
+          if (drone.hp <= 0) continue
+          if (bolt.mesh.position.distanceTo(drone.mesh.position) < 0.9) {
+            drone.hp = 0
+            drone.mesh.visible = false
+            burst(0x00e5ff, drone.mesh.position.clone(), 14)
+            popup('+10 COINS!', drone.mesh.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#80deea')
+            options.onPickup?.('drone')
+            options.onSfx?.('coin')
+            bolt.life = 0
+          }
+        }
+        if (fighter?.group.visible) {
+          const at = fighter.group.position.clone().add(new THREE.Vector3(0, 1.1, 0))
+          if (bolt.mesh.position.distanceTo(at) < 1.7) {
+            burst(0x00e5ff, at, 12)
+            popup('TAG!', at.clone().add(new THREE.Vector3(0, 0.8, 0)), '#00e5ff')
+            options.onTag?.()
+            options.onSfx?.('laser')
+            bolt.life = 0
+          }
+        }
+      }
+      if (bolt.life <= 0 || Math.abs(bolt.mesh.position.x) > world.bounds + 4 || Math.abs(bolt.mesh.position.z) > world.bounds + 4) {
+        scene.remove(bolt.mesh)
+        bolt.mesh.geometry.dispose()
+        ;(bolt.mesh.material as THREE.Material).dispose()
+        bolts.splice(i, 1)
+      }
+    }
+  }
+
   function tick() {
     if (disposed) return
     raf = requestAnimationFrame(tick)
@@ -308,6 +523,12 @@ export function createEngine(options: EngineOptions): EngineApi {
     const time = clock.elapsedTime
     world.update(dt, time)
     updateFighter(dt, time)
+    updateBolts(dt)
+    if (magnetT > 0) magnetT -= dt
+    if (speedT > 0) speedT -= dt
+    if (shieldT > 0) shieldT -= dt
+    if (fireCool > 0) fireCool -= dt
+    if (landT > 0) landT = Math.max(0, landT - dt * 4)
 
     let inputX = moveX
     let inputZ = moveZ
@@ -320,21 +541,51 @@ export function createEngine(options: EngineOptions): EngineApi {
       inputX /= mag
       inputZ /= mag
     }
-    walking = mag > 0.1 && !emoteId
+
+    const cos = Math.cos(camYaw)
+    const sin = Math.sin(camYaw)
+    const wishX = inputX * cos + inputZ * sin
+    const wishZ = -inputX * sin + inputZ * cos
+    const wishMag = Math.hypot(wishX, wishZ)
+    walking = wishMag > 0.1 && !emoteId
 
     if (!emoteId) {
       let speed = dashT > 0 ? 13.5 : 7.4
+      if (speedT > 0) speed *= 1.35
       for (const pad of world.pads) {
-        if (pad.kind === 'speed' && Math.hypot(player.position.x - pad.x, player.position.z - pad.z) < pad.r) speed *= 1.55
+        const padY = pad.y ?? 0
+        if (pad.kind === 'speed' && Math.hypot(player.position.x - pad.x, player.position.z - pad.z) < pad.r && Math.abs(player.position.y - padY) < 1.2) {
+          speed *= 1.55
+        }
       }
-      const sin = Math.sin(yaw)
-      const cos = Math.cos(yaw)
-      const vx = (inputX * cos + inputZ * sin) * speed
-      const vz = (-inputX * sin + inputZ * cos) * speed
-      const nextX = player.position.x + vx * dt
-      const nextZ = player.position.z + vz * dt
+      if (wishMag > 0.08) {
+        const nx = wishX / wishMag
+        const nz = wishZ / wishMag
+        velX += nx * 46 * dt
+        velZ += nz * 46 * dt
+        const spd = Math.hypot(velX, velZ)
+        if (spd > speed) {
+          velX = (velX / spd) * speed
+          velZ = (velZ / spd) * speed
+        }
+        turnToward(Math.atan2(nx, nz), dt)
+      } else {
+        const spd = Math.hypot(velX, velZ)
+        if (spd > 0.01) {
+          const drop = Math.min(spd, 34 * dt)
+          velX *= (spd - drop) / spd
+          velZ *= (spd - drop) / spd
+        } else {
+          velX = 0
+          velZ = 0
+        }
+      }
+      const nextX = player.position.x + velX * dt
+      const nextZ = player.position.z + velZ * dt
       if (!blocked(nextX, player.position.y, player.position.z)) player.position.x = nextX
+      else velX = 0
       if (!blocked(player.position.x, player.position.y, nextZ)) player.position.z = nextZ
+      else velZ = 0
       if (onGround) {
         const stepTop = supportTop(player.position.x, player.position.z, player.position.y + STEP, player.position.y)
         if (stepTop > player.position.y + 0.05 && stepTop - player.position.y <= STEP) player.position.y = stepTop
@@ -347,8 +598,12 @@ export function createEngine(options: EngineOptions): EngineApi {
     vy -= world.gravity * dt
     player.position.y += vy * dt
     const top = supportTop(player.position.x, player.position.z, player.position.y, prevFeet)
+    const wasAir = !onGround
     if (vy <= 0 && prevFeet >= top - 0.15 && player.position.y <= top + 0.1) {
-      if (!onGround) options.onLand?.()
+      if (!onGround) {
+        options.onLand?.()
+        landT = 1
+      }
       player.position.y = top
       vy = 0
       onGround = true
@@ -360,33 +615,30 @@ export function createEngine(options: EngineOptions): EngineApi {
       onGround = player.position.y <= top + 0.02 && vy <= 0.01
       if (onGround) player.position.y = top
     }
+    if (wasAir && onGround) landT = 1
     if (onGround) {
       for (const pad of world.pads) {
-        if (pad.kind === 'jump' && Math.hypot(player.position.x - pad.x, player.position.z - pad.z) < pad.r) {
-          vy = 15.5
+        const padY = pad.y ?? 0
+        if (pad.kind === 'jump' && Math.hypot(player.position.x - pad.x, player.position.z - pad.z) < pad.r && Math.abs(player.position.y - padY) < 0.8) {
+          vy = 16.2
           onGround = false
           options.onJump?.()
           jumpRing(player.position.clone())
+          puff(0x69f0ae, player.position.clone(), 8)
         }
       }
     }
+    const planar = Math.hypot(velX, velZ)
     if (walking && onGround) {
       dustT += dt
       if (dustT > 0.16) {
         dustT = 0
-        puff(options.worldId === 'history' ? 0xe0b15a : options.worldId === 'rocket' ? 0x90a4ae : 0xc5e1a5, player.position.clone())
+        const boosting = world.pads.some((pad) => pad.kind === 'speed' && Math.hypot(player.position.x - pad.x, player.position.z - pad.z) < pad.r + 0.4)
+        puff(boosting ? 0x76ff03 : options.worldId === 'rivals' ? 0x80deea : 0xc5e1a5, player.position.clone())
+        if (boosting) puff(0xfff176, player.position.clone().add(new THREE.Vector3(0, 0.2, 0)), 3)
       }
     }
-    if (options.worldId === 'science' || options.worldId === 'rocket') {
-      moteT += dt
-      if (moteT > 0.22) {
-        moteT = 0
-        puff(options.worldId === 'science' ? 0xea80fc : 0x80d8ff, player.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, 1.4, (Math.random() - 0.5) * 6)), 1)
-      }
-    }
-    if (options.worldId === 'rocket' && moteT === 0) {
-      puff(0xff6d00, new THREE.Vector3(0, 0.25, -2), 2)
-    }
+
     if (mission?.id === 'rings') {
       for (const ring of world.rings) {
         if (!ring.visible) continue
@@ -396,7 +648,42 @@ export function createEngine(options: EngineOptions): EngineApi {
           burst(0xfff176, ring.position.clone(), 12)
         }
       }
-      if (ringsGot >= 3) {
+      if (ringsGot >= 4) {
+        const done = mission
+        mission = null
+        options.onMission?.(done.id)
+      }
+    } else if (mission?.id === 'rain') {
+      rainLeft -= dt
+      if (rainLeft <= 0 && rainCoins.length < 8) {
+        rainLeft = 0.35
+        const coin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12),
+          new THREE.MeshBasicMaterial({ color: 0xffca28 }),
+        )
+        coin.rotation.z = Math.PI / 2
+        coin.position.set((Math.random() - 0.5) * 10, 7, -2 + (Math.random() - 0.5) * 8)
+        coin.userData.vy = -2.4
+        scene.add(coin)
+        rainCoins.push(coin)
+      }
+      for (let i = rainCoins.length - 1; i >= 0; i--) {
+        const coin = rainCoins[i]
+        coin.position.y += (coin.userData.vy as number) * dt
+        coin.rotation.y += dt * 4
+        if (coin.position.distanceTo(player.position) < 1.3) {
+          burst(0xffca28, coin.position.clone(), 8)
+          popup('+15 COINS!', coin.position.clone().add(new THREE.Vector3(0, 0.8, 0)), '#ffd54f')
+          options.onPickup?.('crate')
+          scene.remove(coin)
+          rainCoins.splice(i, 1)
+          ringsGot += 1
+        } else if (coin.position.y < 0.2) {
+          scene.remove(coin)
+          rainCoins.splice(i, 1)
+        }
+      }
+      if (ringsGot >= 5) {
         const done = mission
         mission = null
         options.onMission?.(done.id)
@@ -408,6 +695,38 @@ export function createEngine(options: EngineOptions): EngineApi {
     }
     if (dashT > 0) dashT -= dt
 
+    for (const orb of orbs) {
+      if (orb.taken) continue
+      orb.mesh.position.y = orb.y + Math.sin(time * 3 + orb.x) * 0.16
+      orb.mesh.rotation.y += dt * 2
+      if (Math.hypot(player.position.x - orb.x, player.position.z - orb.z) < 1.15 && Math.abs(player.position.y + 1 - orb.mesh.position.y) < 1.4) {
+        orb.taken = true
+        orb.mesh.visible = false
+        grantPower(orb.kind)
+      }
+    }
+    if (world.crown && world.crown.mesh.visible) {
+      if (Math.hypot(player.position.x - world.crown.x, player.position.z - world.crown.z) < 1.3 && player.position.y > world.crown.y - 1.4) {
+        world.crown.mesh.visible = false
+        burst(0xffd54f, world.crown.mesh.position.clone(), 20)
+        popup('CROWN!', world.crown.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)), '#ffd54f')
+        options.onPickup?.('crown')
+        options.onSfx?.('powerup')
+      }
+    }
+    if (magnetT > 0) {
+      for (const coin of world.coins) {
+        if (!coin.mesh.visible) continue
+        const dx = player.position.x - coin.mesh.position.x
+        const dz = player.position.z - coin.mesh.position.z
+        const dist = Math.hypot(dx, dz)
+        if (dist < 8 && dist > 0.2) {
+          coin.mesh.position.x += (dx / dist) * 6 * dt
+          coin.mesh.position.z += (dz / dist) * 6 * dt
+        }
+      }
+    }
+
     if (emoteId) {
       emoteT += rawDt
       applyEmote(player, emoteId, emoteT, emoteDuration)
@@ -418,6 +737,7 @@ export function createEngine(options: EngineOptions): EngineApi {
         emoteId = null
         localAction = ''
         player.rotation.x = 0
+        player.scale.set(1, 1, 1)
         player.userData.emoteBob = 0
         if (cameraBeforeEmote) {
           cameraMode = cameraBeforeEmote
@@ -425,21 +745,26 @@ export function createEngine(options: EngineOptions): EngineApi {
         }
       }
     } else {
-      player.rotation.y = yaw
-      swingLimbs(player, time, walking, !onGround)
+      player.rotation.y = faceYaw
+      swingLimbs(player, time, walking, !onGround, planar / 7.4, punchT > 0 ? punchT / 0.25 : 0, landT)
     }
+
+    const shadow = player.children.find((child) => child.userData.contactShadow)
+    if (shadow) shadow.position.y = 0.03 - player.position.y + top
+    petShadow.visible = pet.visible
+    petShadow.position.set(pet.position.x, player.position.y + 0.03, pet.position.z)
 
     player.visible = cameraMode === 'third' || Boolean(emoteId)
 
     if (pet.visible) {
-      const rightX = Math.cos(yaw)
-      const rightZ = -Math.sin(yaw)
-      const fwdX = -Math.sin(yaw)
-      const fwdZ = -Math.cos(yaw)
-      const follow = player.position.clone().add(new THREE.Vector3(rightX * 1.25 + fwdX * 0.7, 0, rightZ * 1.25 + fwdZ * 0.7))
+      const rightX = Math.cos(faceYaw)
+      const rightZ = -Math.sin(faceYaw)
+      const fwdX = Math.sin(faceYaw)
+      const fwdZ = Math.cos(faceYaw)
+      const follow = player.position.clone().add(new THREE.Vector3(rightX * 1.25 - fwdX * 0.7, 0, rightZ * 1.25 - fwdZ * 0.7))
       pet.position.lerp(follow, 1 - Math.pow(0.0008, dt))
       pet.position.y = player.position.y + 0.12 + Math.abs(Math.sin(time * 9)) * 0.28
-      pet.rotation.y = yaw
+      pet.rotation.y = faceYaw
       const tail = pet.userData.tail as THREE.Mesh | undefined
       if (tail) tail.rotation.y = Math.sin(time * 8) * 0.55
     }
@@ -480,7 +805,7 @@ export function createEngine(options: EngineOptions): EngineApi {
         coin.mesh.visible = false
         collected.add(coin.id)
         burst(0xffca28, coin.mesh.position.clone(), 16)
-        popup('+15 B', coin.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), '#ffd54f')
+        popup('+15 COINS!', coin.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0)), '#ffd54f')
         options.onCoin(coin.id)
       }
     }
@@ -529,18 +854,35 @@ export function createEngine(options: EngineOptions): EngineApi {
     if (cameraMode === 'first' && !emoteId) {
       camera.position.copy(eye)
       camera.position.x += shakeX
-      camera.rotation.set(pitch, yaw, 0, 'YXZ')
+      camera.rotation.set(pitch, camYaw, 0, 'YXZ')
     } else {
-      const dist = 6
+      const dist = 6.2
       const shoulder = 0.85
-      const backX = -Math.sin(yaw) * dist + Math.cos(yaw) * shoulder
-      const backZ = -Math.cos(yaw) * dist - Math.sin(yaw) * shoulder
-      camera.position.set(player.position.x + backX + shakeX, player.position.y + 3.2 - pitch * 1.1, player.position.z + backZ)
-      camera.lookAt(
-        player.position.x - Math.sin(yaw) * 3.2,
-        player.position.y + 1.65 + pitch * 1.4,
-        player.position.z - Math.cos(yaw) * 3.2,
+      const forwardX = -Math.sin(camYaw)
+      const forwardZ = -Math.cos(camYaw)
+      const rightX = Math.cos(camYaw)
+      const rightZ = -Math.sin(camYaw)
+      const desired = new THREE.Vector3(
+        player.position.x - forwardX * dist + rightX * shoulder + shakeX,
+        player.position.y + 3.15 - pitch * 1.1,
+        player.position.z - forwardZ * dist + rightZ * shoulder,
       )
+      const desiredLook = new THREE.Vector3(
+        player.position.x + forwardX * 3.2,
+        player.position.y + 1.65 + pitch * 1.4,
+        player.position.z + forwardZ * 3.2,
+      )
+      if (!camReady) {
+        camPos.copy(desired)
+        lookPos.copy(desiredLook)
+        camReady = true
+      } else {
+        const follow = 1 - Math.exp(-10 * dt)
+        camPos.lerp(desired, follow)
+        lookPos.lerp(desiredLook, 1 - Math.exp(-12 * dt))
+      }
+      camera.position.copy(camPos)
+      camera.lookAt(lookPos)
     }
 
     if (fighter?.group.visible) {
@@ -561,15 +903,18 @@ export function createEngine(options: EngineOptions): EngineApi {
       remotes: remotes.size,
       spawnX: world.spawn.x,
       spawnZ: world.spawn.z,
-      facing: player.rotation.y,
+      facing: faceYaw,
       cameraZ: camera.position.z,
       bounds: world.bounds,
       objective: mission ?? world.objective,
       pedestal: world.pedestal,
       maxJumpH: (JUMP_SPEED * JUMP_SPEED) / (2 * world.gravity),
+      speed: planar,
       warp(x: number, y: number, z: number) {
         player.position.set(x, y, z)
         vy = 0
+        velX = 0
+        velZ = 0
       },
     }
     ;(window as Window & { __lb3d?: typeof debug }).__lb3d = debug
@@ -645,6 +990,57 @@ export function createEngine(options: EngineOptions): EngineApi {
     syncTarget()
   }
 
+  function strike(): StrikeResult {
+    punchT = 0.25
+    shake = 0.12
+    localAction = 'punch'
+    options.onSfx?.(options.worldId === 'rivals' ? 'laser' : 'punch')
+    if (options.worldId === 'rivals') {
+      if (fireCool > 0) return 'miss'
+      fireCool = 0.18
+      const dir = new THREE.Vector3(Math.sin(faceYaw), 0.02, Math.cos(faceYaw))
+      const origin = player.position.clone().add(new THREE.Vector3(0, 1.25, 0)).add(dir.clone().multiplyScalar(0.6))
+      spawnBolt(origin, dir, 0x00e5ff, true, false)
+      burst(0x00e5ff, origin, 6)
+      return 'miss'
+    }
+    for (const crate of crates) {
+      if (crate.broken) continue
+      if (Math.hypot(player.position.x - crate.x, player.position.z - crate.z) < 1.7) {
+        smashCrate(crate.id)
+        burst(0xffeb3b, crate.mesh.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 10)
+        popup('POW!', crate.mesh.position.clone().add(new THREE.Vector3(0, 1.3, 0)))
+        return 'crate'
+      }
+    }
+    syncTarget()
+    const foe = world.targets.find((item) => item.kind === 'enemy' || item.kind === 'fighter')
+    if (foe && Math.hypot(player.position.x - foe.x, player.position.z - foe.z) < foe.radius + 1.2) {
+      faceYaw = Math.atan2(foe.x - player.position.x, foe.z - player.position.z)
+      player.rotation.y = faceYaw
+      return 'enemy'
+    }
+    popup('WHIFF', player.position.clone().add(new THREE.Vector3(0, 2, 0)), '#eceff1')
+    return 'miss'
+  }
+
+  function celebrateKo() {
+    const at = fighter?.group.position.clone() ?? player.position.clone()
+    burst(0xffd54f, at.clone().add(new THREE.Vector3(0, 1.2, 0)), 28)
+    burst(0xff4081, at.clone().add(new THREE.Vector3(0, 1.6, 0)), 18)
+    burst(0x40c4ff, at.clone().add(new THREE.Vector3(0, 1.4, 0)), 16)
+    for (let i = 0; i < 10; i++) {
+      const coin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.06), new THREE.MeshBasicMaterial({ color: 0xffca28 }))
+      coin.position.copy(at).add(new THREE.Vector3(0, 1, 0))
+      coin.userData.v = new THREE.Vector3((Math.random() - 0.5) * 6, 4 + Math.random() * 4, (Math.random() - 0.5) * 6)
+      coin.userData.life = 0.8
+      scene.add(coin)
+      particles.push(coin)
+    }
+    popup('KO!', at.clone().add(new THREE.Vector3(0, 2.2, 0)), '#ffeb3b')
+    popup('+ COINS!', at.clone().add(new THREE.Vector3(0.4, 2.8, 0)), '#ffd54f')
+  }
+
   resize()
   tick()
 
@@ -657,8 +1053,8 @@ export function createEngine(options: EngineOptions): EngineApi {
       moveZ = y
     },
     look(dx, dy) {
-      yaw -= dx * 0.005
-      pitch = THREE.MathUtils.clamp(pitch - dy * 0.004, -1.1, 1.1)
+      camYaw -= dx * 0.005
+      pitch = THREE.MathUtils.clamp(pitch - dy * 0.004, -0.85, 0.7)
     },
     jump,
     getNearbyTarget: nearby,
@@ -670,21 +1066,23 @@ export function createEngine(options: EngineOptions): EngineApi {
       if (target) {
         const at = new THREE.Vector3(target.x, target.y + 0.6, target.z)
         burst(fx === 'laser' ? 0x00e5ff : fx === 'mine' ? 0x40c4ff : 0xffeb3b, at, 16)
-        if (fx === 'laser') {
+        if (fx === 'laser' || fx === 'finisher') {
           const trail = new THREE.Mesh(
-            new THREE.BoxGeometry(0.08, 0.08, 2.4),
-            new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.8 }),
+            new THREE.BoxGeometry(0.1, 0.1, 2.8),
+            new THREE.MeshBasicMaterial({ color: fx === 'finisher' ? 0xfff176 : 0x00e5ff, transparent: true, opacity: 0.85 }),
           )
           trail.position.copy(player.position).add(new THREE.Vector3(0, 1.2, 0)).lerp(at, 0.5)
           trail.lookAt(at)
           trail.userData.v = new THREE.Vector3()
-          trail.userData.life = 0.18
+          trail.userData.life = 0.22
           scene.add(trail)
           particles.push(trail)
         }
-        popup(fx === 'finisher' ? 'CRIT!' : fx === 'laser' ? 'PEW!' : 'POW!', at.clone().add(new THREE.Vector3(0, 0.8, 0)))
+        popup(fx === 'finisher' ? 'MEGA HIT!' : fx === 'laser' ? 'LOCKED ON!' : 'POW!', at.clone().add(new THREE.Vector3(0, 0.8, 0)))
       }
     },
+    strike,
+    celebrateKo,
     playEmote(id) {
       const def = emoteById(id)
       if (!def) return
@@ -700,10 +1098,17 @@ export function createEngine(options: EngineOptions): EngineApi {
     respawn() {
       player.position.copy(world.spawn)
       vy = 0
+      velX = 0
+      velZ = 0
       onGround = true
       emoteId = null
       localAction = ''
+      faceYaw = FACE_ARENA
+      camYaw = 0
       player.rotation.x = 0
+      player.rotation.y = FACE_ARENA
+      player.scale.set(1, 1, 1)
+      camReady = false
       burst(0x81d4fa, world.spawn.clone().add(new THREE.Vector3(0, 1, 0)))
     },
     getLocalPose: pose,
@@ -735,6 +1140,7 @@ export function createEngine(options: EngineOptions): EngineApi {
     setMission(next) {
       mission = next
       ringsGot = 0
+      rainLeft = 0
       for (const ring of world.rings) ring.visible = next?.id === 'rings'
       if (next) {
         world.objective = { x: next.x, z: next.z, label: next.label }
@@ -789,13 +1195,38 @@ export function createEngine(options: EngineOptions): EngineApi {
   }
 }
 
+function addBlockyClouds(scene: THREE.Scene, worldId: WorldId) {
+  if (worldId === 'rocket' || worldId === 'science') return
+  const spots: [number, number, number][] = [
+    [-18, 16, -28],
+    [12, 18, -32],
+    [26, 15, 8],
+    [-28, 17, 14],
+    [4, 19, 30],
+    [-8, 20, -8],
+  ]
+  for (const [x, y, z] of spots) {
+    const cloud = new THREE.Group()
+    const matCloud = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 })
+    const a = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 1.6), matCloud)
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 1.3), matCloud)
+    b.position.set(1.3, 0.3, 0.1)
+    const c = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.7, 1.2), matCloud)
+    c.position.set(-1.3, 0.2, -0.1)
+    cloud.add(a, b, c)
+    cloud.position.set(x, y, z)
+    scene.add(cloud)
+  }
+}
+
 function addSky(scene: THREE.Scene, worldId: WorldId, bottom: number, top: number) {
+  void bottom
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 256
+  canvas.width = 1024
+  canvas.height = 512
   const ctx = canvas.getContext('2d')
   if (ctx) {
-    const gradient = ctx.createLinearGradient(0, 0, 0, 256)
+    const gradient = ctx.createLinearGradient(0, 0, 0, 512)
     if (worldId === 'history') {
       gradient.addColorStop(0, '#ff8a65')
       gradient.addColorStop(0.45, '#ffcc80')
@@ -805,67 +1236,48 @@ function addSky(scene: THREE.Scene, worldId: WorldId, bottom: number, top: numbe
       gradient.addColorStop(0.55, '#1a237e')
       gradient.addColorStop(1, '#311b92')
     } else if (worldId === 'rivals') {
-      gradient.addColorStop(0, '#4fc3f7')
-      gradient.addColorStop(0.55, '#81d4fa')
-      gradient.addColorStop(1, '#e1f5fe')
+      gradient.addColorStop(0, '#29b6f6')
+      gradient.addColorStop(0.42, '#81d4fa')
+      gradient.addColorStop(0.78, '#e1f5fe')
+      gradient.addColorStop(1, '#fff8e1')
     } else if (worldId === 'science') {
       gradient.addColorStop(0, '#4a148c')
       gradient.addColorStop(0.5, '#7c4dff')
       gradient.addColorStop(1, '#ea80fc')
     } else {
       gradient.addColorStop(0, `#${top.toString(16).padStart(6, '0')}`)
-      gradient.addColorStop(1, `#${bottom.toString(16).padStart(6, '0')}`)
+      gradient.addColorStop(0.55, '#81d4fa')
+      gradient.addColorStop(1, '#fff3d6')
     }
     ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, 512, 256)
+    ctx.fillRect(0, 0, 1024, 512)
+    const sunX = worldId === 'rivals' ? 780 : 760
+    const sunY = 110
+    const glow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 120)
+    glow.addColorStop(0, 'rgba(255,249,196,0.95)')
+    glow.addColorStop(0.35, 'rgba(255,213,79,0.45)')
+    glow.addColorStop(1, 'rgba(255,213,79,0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(sunX - 130, sunY - 130, 260, 260)
+    ctx.fillStyle = '#fffde7'
+    ctx.beginPath()
+    ctx.arc(sunX, sunY, 28, 0, Math.PI * 2)
+    ctx.fill()
     if (worldId === 'rocket') {
       ctx.fillStyle = '#ffffff'
-      for (let i = 0; i < 80; i++) ctx.fillRect((i * 47) % 512, (i * 29) % 180, 2, 2)
+      for (let i = 0; i < 80; i++) ctx.fillRect((i * 47) % 1024, (i * 29) % 280, 2, 2)
     }
-    if (worldId === 'rivals') {
-      ctx.fillStyle = '#fff176'
-      ctx.beginPath()
-      ctx.arc(410, 52, 24, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = 'rgba(255,255,255,0.88)'
-      for (const [x, y] of [[70, 64], [190, 46], [300, 78]] as [number, number][]) {
-        ctx.fillRect(x, y, 48, 14)
-        ctx.fillRect(x + 12, y - 10, 26, 12)
-      }
-    }
-    if (worldId === 'rocket') {
-      ctx.fillStyle = 'rgba(234,128,252,0.28)'
-      ctx.beginPath()
-      ctx.ellipse(360, 70, 90, 36, 0.4, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#29b6f6'
-      ctx.beginPath()
-      ctx.arc(120, 78, 18, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    if (worldId === 'math' || worldId === 'history') {
-      ctx.fillStyle = worldId === 'history' ? '#ff7043' : '#fff176'
-      ctx.beginPath()
-      ctx.arc(400, 58, 22, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = 'rgba(255,255,255,0.82)'
-      for (const [x, y] of [[80, 70], [180, 50], [280, 84]] as [number, number][]) {
-        ctx.fillRect(x, y, 46, 14)
-        ctx.fillRect(x + 12, y - 10, 28, 12)
-      }
-    }
-    if (worldId === 'rivals') {
-      ctx.fillStyle = '#1565c0'
-      for (let i = 0; i < 12; i++) ctx.fillRect(20 + i * 42, 168 - (i % 4) * 14, 28, 70)
-      ctx.fillStyle = '#00e5ff'
-      for (let i = 0; i < 12; i++) ctx.fillRect(26 + i * 42, 176 - (i % 4) * 14, 6, 8)
+    ctx.fillStyle = 'rgba(255,255,255,0.78)'
+    for (const [x, y] of [[90, 120], [250, 86], [430, 140], [610, 100]] as [number, number][]) {
+      ctx.fillRect(x, y, 70, 18)
+      ctx.fillRect(x + 16, y - 12, 36, 16)
     }
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(150, 28, 18),
-    new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide }),
+    new THREE.SphereGeometry(180, 32, 20),
+    new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide, fog: false }),
   )
   scene.add(dome)
 }

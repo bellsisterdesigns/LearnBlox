@@ -96,8 +96,8 @@ async function main() {
   await canvasOk(page, 'math')
   const mathCam = await page.evaluate(() => window.__lb3d)
   if (mathCam?.cameraMode !== 'third') throw new Error(`Math did not start in 3P: ${JSON.stringify(mathCam)}`)
-  if (Math.abs(mathCam?.facing ?? 1) > 0.2) throw new Error(`Math spawn should face into the arena: ${JSON.stringify(mathCam)}`)
-  if (!((mathCam?.cameraZ ?? 0) < (mathCam?.z ?? 0))) throw new Error(`Math camera should sit behind the player: ${JSON.stringify(mathCam)}`)
+  if (Math.abs((mathCam?.facing ?? 0) - Math.PI) > 0.25) throw new Error(`Math spawn should face into the arena: ${JSON.stringify(mathCam)}`)
+  if (!((mathCam?.cameraZ ?? 0) > (mathCam?.z ?? 0))) throw new Error(`Math camera should sit behind the player: ${JSON.stringify(mathCam)}`)
   if ((await page.getByTestId('camera-toggle').innerText()).trim() !== '3P') throw new Error('Camera toggle should read 3P')
   await page.screenshot({ path: '/opt/cursor/artifacts/world1_math_brawl.png' })
   await page.getByTestId('thumbstick').waitFor()
@@ -105,9 +105,19 @@ async function main() {
   await page.getByTestId('emote-wave').click()
   await page.getByTestId('emote-caption').waitFor()
   await page.waitForFunction(() => window.__lb3d?.action === '', null, { timeout: 5000 })
+  const startPose = await page.evaluate(() => window.__lb3d)
   await page.keyboard.down('KeyW')
   await page.waitForTimeout(500)
   await page.keyboard.up('KeyW')
+  const walked = await page.evaluate(() => window.__lb3d)
+  if (!((walked?.z ?? 99) < (startPose?.z ?? 0) - 0.6)) throw new Error(`W should run into the arena: ${JSON.stringify({ startPose, walked })}`)
+  if (Math.abs((walked?.facing ?? 0) - Math.PI) > 0.45) throw new Error(`Running forward should face the move direction: ${JSON.stringify(walked)}`)
+  await page.keyboard.down('KeyD')
+  await page.waitForTimeout(450)
+  await page.keyboard.up('KeyD')
+  const strafed = await page.evaluate(() => window.__lb3d)
+  if (!((strafed?.x ?? 0) > (walked?.x ?? 0) + 0.4)) throw new Error(`D should move camera-right: ${JSON.stringify({ walked, strafed })}`)
+  if (Math.abs((strafed?.facing ?? 0) - Math.PI / 2) > 0.7) throw new Error(`Strafing right should turn the avatar: ${JSON.stringify(strafed)}`)
   if (await page.getByTestId('respawn-btn').count()) {
     throw new Error('Respawn should stay hidden while the player is alive')
   }
@@ -218,12 +228,26 @@ async function main() {
   if (Math.hypot((rivalsCam?.x ?? 9) - 0, (rivalsCam?.z ?? 0) - 3.4) > 1.2) {
     throw new Error(`Rivals spawn missed the clear pad: ${JSON.stringify(rivalsCam)}`)
   }
-  if (Math.abs(rivalsCam?.facing ?? 1) > 0.2) throw new Error(`Rivals spawn should face into the arena: ${JSON.stringify(rivalsCam)}`)
-  if (!((rivalsCam?.cameraZ ?? 0) < (rivalsCam?.z ?? 0))) throw new Error(`Rivals camera should sit behind the player: ${JSON.stringify(rivalsCam)}`)
+  if (Math.abs((rivalsCam?.facing ?? 0) - Math.PI) > 0.25) throw new Error(`Rivals spawn should face into the arena: ${JSON.stringify(rivalsCam)}`)
+  if (!((rivalsCam?.cameraZ ?? 0) > (rivalsCam?.z ?? 0))) throw new Error(`Rivals camera should sit behind the player: ${JSON.stringify(rivalsCam)}`)
   await page.screenshot({ path: '/opt/cursor/artifacts/world4_rivals.png' })
+  await page.evaluate(() => window.__lb3d.warp(0, 0, -4.2))
   await page.getByTestId('action-btn').dispatchEvent('pointerdown')
+  await page.waitForTimeout(400)
+  if (!(await page.getByTestId('quick-solve').count())) {
+    await page.getByTestId('extra-lock').dispatchEvent('pointerdown')
+  }
   await page.getByTestId('quick-solve').waitFor()
-  await solveQuick(page)
+  const rivalPrompt = (await page.getByTestId('quick-prompt').innerText()).trim()
+  const rivalButtons = page.getByTestId('quick-choice')
+  const rivalCount = await rivalButtons.count()
+  for (let i = 0; i < rivalCount; i++) {
+    const text = (await rivalButtons.nth(i).innerText()).trim()
+    if (isLikelyCorrect(rivalPrompt, text)) {
+      await rivalButtons.nth(i).click()
+      break
+    }
+  }
   await page.getByTestId('world-hub').click()
   await page.getByRole('navigation', { name: 'LearnBlox sections' }).getByRole('button', { name: 'Avatar & Pet' }).click()
   await page.getByTestId('shop-stage').waitFor()
