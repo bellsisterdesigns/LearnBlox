@@ -10,6 +10,7 @@ const TABS: { id: ShopCategory; label: string }[] = [
   { id: 'gloves', label: 'Gloves' },
   { id: 'outfits', label: 'Outfits' },
   { id: 'effects', label: 'Effects' },
+  { id: 'emotes', label: 'Emotes' },
 ]
 
 export function Shop() {
@@ -24,7 +25,7 @@ export function Shop() {
         <div>
           <p className="eyebrow">BloxShop</p>
           <h1>Dress your brawler</h1>
-          <p>Spend BloxCoins on hats, gloves, outfits, and punch effects.</p>
+          <p>Spend BloxCoins on hats, gloves, outfits, punch effects, and emotes.</p>
         </div>
       </section>
       <PetHome />
@@ -54,7 +55,8 @@ export function Shop() {
             (tab === 'hats' && avatar.hat === item.id) ||
             (tab === 'gloves' && avatar.gloves === item.id) ||
             (tab === 'outfits' && avatar.outfit === item.id) ||
-            (tab === 'effects' && avatar.effect === item.id)
+            (tab === 'effects' && avatar.effect === item.id) ||
+            (tab === 'emotes' && owned)
           return (
             <article key={item.id} className={`shop-item ${equipped ? 'equipped' : ''}`} data-testid={`shop-item-${item.id}`}>
               <div className="shop-swatch" style={{ background: item.color ?? '#90caf9' }}>
@@ -81,7 +83,7 @@ export function Shop() {
                   }
                 }}
               >
-                {equipped ? 'Equipped' : owned ? 'Equip' : `${item.price} B`}
+                {tab === 'emotes' ? (owned ? 'Unlocked' : `${item.price} B`) : equipped ? 'Equipped' : owned ? 'Equip' : `${item.price} B`}
               </button>
               {!owned && coins < item.price ? <small>Keep punching to earn more!</small> : null}
             </article>

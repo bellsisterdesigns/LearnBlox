@@ -1,24 +1,12 @@
-import { useState } from 'react'
 import { unlockAudio } from '../audio'
+import { useMultiplayer } from '../multiplayer/MultiplayerContext'
 import { useAppState } from '../state/AppState'
 import { BlockyAvatar } from './BlockyAvatar'
 import { LearnBloxEmblem } from './LearnBloxEmblem'
 
 export function TopBar() {
-  const { nickname, setNickname, coins, avatar, soundEnabled, toggleSound, playSfx } = useAppState()
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(nickname)
-
-  function startEdit() {
-    setDraft(nickname)
-    setEditing(true)
-    playSfx('click')
-  }
-
-  function commit() {
-    setNickname(draft)
-    setEditing(false)
-  }
+  const { nickname, coins, avatar, soundEnabled, toggleSound, playSfx, openPicker } = useAppState()
+  const mp = useMultiplayer()
 
   return (
     <header className="top-bar studs">
@@ -27,24 +15,30 @@ export function TopBar() {
         <span className="logo-text">LearnBlox</span>
       </div>
 
-      <button className="player-chip" type="button" onClick={startEdit} aria-label="Edit nickname">
+      <button
+        className="player-chip"
+        type="button"
+        data-testid="player-profile-pill"
+        onClick={() => {
+          playSfx('click')
+          openPicker()
+        }}
+        aria-label="Switch player profile"
+      >
         <BlockyAvatar avatar={avatar} size={42} title={`${nickname}'s avatar`} />
-        {editing ? (
-          <input
-            className="nick-input"
-            value={draft}
-            maxLength={16}
-            autoFocus
-            onClick={(event) => event.stopPropagation()}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={commit}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') commit()
-            }}
-          />
-        ) : (
-          <span className="nick-label">{nickname}</span>
-        )}
+        <span className="nick-label">{nickname}</span>
+      </button>
+
+      <button
+        className="together-btn"
+        type="button"
+        data-testid="play-together-btn"
+        onClick={() => {
+          playSfx('click')
+          mp.openPicker()
+        }}
+      >
+        {mp.status === 'live' && mp.code ? mp.code : 'Together'}
       </button>
 
       <div className="coin-pill" data-testid="bloxcoins" aria-label={`${coins} BloxCoins`}>

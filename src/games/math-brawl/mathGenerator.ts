@@ -6,6 +6,7 @@ export interface MathProblem {
   answer: string
   choices: string[]
   kind: 'integer' | 'fraction'
+  tip?: string
 }
 
 function randInt(min: number, max: number): number {
@@ -307,12 +308,48 @@ function grade4(topic: TopicFilter): MathProblem {
   return wordProblem(4)
 }
 
-export function generateProblem(grade: GradeMode, topic: TopicFilter, avoidPrompt?: string): MathProblem {
-  const resolved: 3 | 4 = grade === 'mix' ? (Math.random() < 0.5 ? 3 : 4) : grade === '3' ? 3 : 4
-  let problem = resolved === 3 ? grade3(topic) : grade4(topic)
+function tierProblem(tier: number, topic: TopicFilter): MathProblem {
+  if (tier <= 1) {
+    const roll = Math.random()
+    if (topic === 'muldiv' || (topic === 'all' && roll < 0.4)) {
+      const a = pick([2, 5, 10])
+      const b = randInt(1, 10)
+      const answer = a * b
+      return { prompt: `${a} × ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [a + b, answer + a, answer - a]), kind: 'integer' }
+    }
+    if (Math.random() < 0.5) {
+      const a = randInt(2, 12)
+      const b = randInt(1, 9)
+      const answer = a + b
+      return { prompt: `${a} + ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [a + b + 1, a + b - 1, a]), kind: 'integer' }
+    }
+    const a = randInt(8, 18)
+    const b = randInt(1, a - 1)
+    const answer = a - b
+    return { prompt: `${a} − ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [answer + 1, answer + 2, b]), kind: 'integer' }
+  }
+  if (tier === 2) {
+    const roll = Math.random()
+    if (topic === 'muldiv' || (topic === 'all' && roll < 0.45)) {
+      const a = pick([3, 4, 6])
+      const b = randInt(2, 10)
+      const answer = a * b
+      return { prompt: `${a} × ${b} = ?`, answer: String(answer), choices: integerChoices(answer, [answer + a, answer - a, a + b]), kind: 'integer' }
+    }
+    if (Math.random() < 0.5) return addProblem(2)
+    return subProblem(2)
+  }
+  if (tier === 3) return grade3(topic)
+  if (tier === 4) return grade4(topic === 'word' ? 'all' : topic)
+  return grade4(topic)
+}
+
+export function generateProblem(grade: GradeMode, topic: TopicFilter, avoidPrompt?: string, tier = 3): MathProblem {
+  const resolvedTier = grade === '3' ? Math.min(tier, 3) : grade === '4' ? Math.max(tier, Math.min(tier, 5)) : tier
+  let problem = tierProblem(resolvedTier, topic)
   let guard = 0
   while (avoidPrompt && problem.prompt === avoidPrompt && guard < 8) {
-    problem = resolved === 3 ? grade3(topic) : grade4(topic)
+    problem = tierProblem(resolvedTier, topic)
     guard += 1
   }
   const unique = Array.from(new Set(problem.choices))
@@ -324,5 +361,16 @@ export function generateProblem(grade: GradeMode, topic: TopicFilter, avoidPromp
   } else {
     problem.choices = shuffle(unique).slice(0, 4)
   }
+  problem.tip = mathTipSafe(problem)
   return problem
+}
+
+function mathTipSafe(problem: MathProblem): string {
+  const mul = problem.prompt.match(/(\d+)\s*×\s*(\d+)/)
+  if (mul) {
+    const a = Number(mul[1])
+    const b = Number(mul[2])
+    return `${a} × ${b} = ${a * b} (think ${Array.from({ length: Math.min(b, 5) }, () => String(a)).join(' + ')})`
+  }
+  return `The answer is ${problem.answer}.`
 }

@@ -12,7 +12,19 @@ function shuffle(items: string[]) {
   return [...items].sort(() => Math.random() - 0.5)
 }
 
-export function makeMineProblem(): MineProblem {
+export function makeMineProblem(tier = 1): MineProblem {
+  if (tier <= 1) {
+    const a = rand(2, 12)
+    const b = rand(1, 9)
+    const answer = String(a + b)
+    return { prompt: `${a} + ${b} = ?`, answer, choices: shuffle([answer, String(a + b + 1), String(Math.max(0, a + b - 1)), String(a)]) }
+  }
+  if (tier === 2) {
+    const a = rand(12, 40)
+    const b = rand(5, 18)
+    const answer = String(a - b)
+    return { prompt: `${a} − ${b} = ?`, answer, choices: shuffle([answer, String(a - b + 2), String(a), String(b)]) }
+  }
   const kind = rand(0, 3)
   if (kind === 0) {
     const a = rand(3, 12)

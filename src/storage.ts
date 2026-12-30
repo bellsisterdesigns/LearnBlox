@@ -1,3 +1,4 @@
+import { loadProfileIndex, profileSaveKey } from './profiles'
 import { emptyDaily, emptySecrets, emptyStreak, localDateKey, syncCalendar } from './progress'
 import type { DailyQuestId, HistorySave, RocketSave, SaveData } from './types'
 
@@ -37,6 +38,7 @@ export const DEFAULT_SAVE: SaveData = {
     gloves: ['classic'],
     outfits: ['classic-blue'],
     effects: ['classic-pow'],
+    emotes: ['wave', 'dance'],
   },
   stats: {
     punches: 0,
@@ -63,9 +65,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-export function loadSave(): SaveData {
+export function loadSave(profileId?: string): SaveData {
   try {
-    const raw = localStorage.getItem(SAVE_KEY)
+    const id = profileId ?? loadProfileIndex().activeId
+    const raw = localStorage.getItem(profileSaveKey(id)) ?? localStorage.getItem(SAVE_KEY)
     if (!raw) return syncCalendar(structuredClone(DEFAULT_SAVE))
     const parsed: unknown = JSON.parse(raw)
     if (!isRecord(parsed)) return syncCalendar(structuredClone(DEFAULT_SAVE))
@@ -106,6 +109,9 @@ export function loadSave(): SaveData {
         effects: Array.isArray(unlocked.effects)
           ? uniqueIds(unlocked.effects, DEFAULT_SAVE.unlocked.effects)
           : [...DEFAULT_SAVE.unlocked.effects],
+        emotes: Array.isArray(unlocked.emotes)
+          ? uniqueIds(unlocked.emotes, DEFAULT_SAVE.unlocked.emotes)
+          : [...DEFAULT_SAVE.unlocked.emotes],
       },
       stats: {
         punches: num(stats.punches),
@@ -211,8 +217,9 @@ function num(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0
 }
 
-export function persistSave(save: SaveData): void {
-  localStorage.setItem(SAVE_KEY, JSON.stringify(save))
+export function persistSave(save: SaveData, profileId?: string): void {
+  const id = profileId ?? loadProfileIndex().activeId
+  localStorage.setItem(profileSaveKey(id), JSON.stringify(save))
 }
 
 export type { DailyQuestId }

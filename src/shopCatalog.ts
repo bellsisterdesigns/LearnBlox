@@ -31,6 +31,11 @@ export const SHOP_ITEMS: ShopItem[] = [
   { id: 'fire-burst', name: 'Fire Burst', category: 'effects', price: 75, blurb: 'Flaming impact letters.' },
   { id: 'lightning-zap', name: 'Lightning Zap', category: 'effects', price: 95, blurb: 'Zap-crack super hits.' },
   { id: 'rainbow-smash', name: 'Rainbow Smash', category: 'effects', price: 130, blurb: 'Full-spectrum KO sparkle.' },
+  { id: 'wave', name: 'Wave', category: 'emotes', price: 0, blurb: 'Friendly hello for the whole server.' },
+  { id: 'dance', name: 'Victory Dance', category: 'emotes', price: 0, blurb: 'Celebrate every correct answer.' },
+  { id: 'backflip', name: 'Backflip', category: 'emotes', price: 70, blurb: 'Flip back to spawn in style.' },
+  { id: 'flex', name: 'Power Flex', category: 'emotes', price: 85, blurb: 'Show off those math muscles.' },
+  { id: 'spin', name: 'Robot Spin', category: 'emotes', price: 95, blurb: 'Whirl like a science bot.' },
 ]
 
 export function itemsIn(category: ShopItem['category']): ShopItem[] {

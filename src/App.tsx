@@ -1,20 +1,31 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BottomNav, type HubTab } from './components/BottomNav'
 import { EvolutionModal } from './components/EvolutionModal'
 import { Hub } from './components/Hub'
+import { JoinHostPrompt } from './components/JoinHostPrompt'
+import { PlayTogether } from './components/PlayTogether'
+import { ProfileSwitcher } from './components/ProfileSwitcher'
 import { Shop } from './components/Shop'
 import { Stats } from './components/Stats'
 import { TopBar } from './components/TopBar'
 import { getGame } from './games/registry'
 import type { GamePlayContext } from './games/types'
+import { useMultiplayer } from './multiplayer/MultiplayerContext'
+import { WORLD_FOR_GAME } from './multiplayer/types'
 import { useAppState } from './state/AppState'
 
 export default function App() {
   const state = useAppState()
+  const mp = useMultiplayer()
   const [tab, setTab] = useState<HubTab>('games')
   const [activeGameId, setActiveGameId] = useState<string | null>(null)
 
   const activeGame = activeGameId ? getGame(activeGameId) : undefined
+  const localWorld = activeGameId ? (WORLD_FOR_GAME[activeGameId] ?? 'hub') : 'hub'
+
+  useEffect(() => {
+    mp.setLocalWorld(localWorld)
+  }, [localWorld, mp])
 
   const gameCtx = useMemo<GamePlayContext>(
     () => ({
@@ -59,13 +70,14 @@ export default function App() {
   const GameView = activeGame?.component
 
   return (
-    <div className="app-shell">
-      <TopBar />
+    <div className={`app-shell ${GameView ? 'playing-3d' : ''}`}>
+      {GameView ? null : <TopBar />}
       {GameView ? (
         <GameView ctx={gameCtx} />
       ) : (
         <>
           {tab === 'games' ? <Hub onPlay={setActiveGameId} onOpenPet={() => setTab('shop')} /> : null}
+          {tab === 'quests' ? <Hub mode="quests" onPlay={setActiveGameId} onOpenPet={() => setTab('shop')} /> : null}
           {tab === 'shop' ? <Shop /> : null}
           {tab === 'stats' ? <Stats /> : null}
           <BottomNav
@@ -77,7 +89,15 @@ export default function App() {
           />
         </>
       )}
+      <JoinHostPrompt
+        localWorld={localWorld}
+        onJoinWorld={(gameId) => {
+          setActiveGameId(gameId)
+        }}
+      />
       <EvolutionModal />
+      <ProfileSwitcher />
+      <PlayTogether />
     </div>
   )
 }

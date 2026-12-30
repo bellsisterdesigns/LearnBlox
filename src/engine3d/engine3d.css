@@ -1,0 +1,346 @@
+.lb3d {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background: #0b1526;
+  z-index: 30;
+}
+
+.lb3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.lb3d-crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.lb3d-top-left,
+.lb3d-top-right {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  display: flex;
+  gap: 6px;
+  z-index: 3;
+}
+
+.lb3d-top-left {
+  left: calc(8px + env(safe-area-inset-left));
+}
+
+.lb3d-top-right {
+  right: calc(8px + env(safe-area-inset-right));
+}
+
+.lb3d-pill,
+.lb3d-jump,
+.lb3d-attack,
+.lb3d-choice {
+  border: 0;
+  border-radius: 14px;
+  font-weight: 800;
+  color: white;
+  background: rgba(13, 27, 42, 0.62);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28);
+}
+
+.lb3d-pill {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.lb3d-icon,
+.lb3d-emote-icon {
+  border: 0;
+  border-radius: 12px;
+  font-weight: 800;
+  color: white;
+  background: rgba(13, 27, 42, 0.62);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28);
+}
+
+.lb3d-icon {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+  padding: 0;
+}
+
+.lb3d-emote-icon {
+  width: 48px;
+  height: 48px;
+  font-size: 22px;
+}
+
+.lb3d-pill.gold {
+  background: rgba(255, 202, 40, 0.88);
+  color: #6d4c00;
+}
+
+.lb3d-look {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 52%;
+  height: 100%;
+  z-index: 1;
+  touch-action: none;
+}
+
+.lb3d-stick {
+  position: absolute;
+  left: calc(16px + env(safe-area-inset-left));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  z-index: 4;
+  touch-action: none;
+}
+
+.lb3d-stick span {
+  position: absolute;
+  left: 34px;
+  top: 34px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.lb3d-actions {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  z-index: 5;
+  touch-action: none;
+}
+
+.lb3d-jump {
+  width: 64px;
+  height: 64px;
+  font-size: 12px;
+  touch-action: none;
+}
+
+.lb3d-attack,
+.lb3d-emote-icon,
+.lb3d-icon,
+.lb3d-pill {
+  touch-action: none;
+}
+
+.lb3d-attack {
+  width: 92px;
+  height: 92px;
+  background: rgba(0, 200, 83, 0.82);
+  font-size: 14px;
+}
+
+.lb3d-rotate {
+  position: absolute;
+  left: 50%;
+  top: 52px;
+  transform: translateX(-50%);
+  z-index: 4;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 800;
+  background: rgba(255, 213, 79, 0.92);
+  color: #5d4037;
+}
+
+.lb3d-solve {
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(720px, 72vw);
+  z-index: 4;
+  background: rgba(8, 16, 28, 0.92);
+  color: white;
+  border-radius: 16px;
+  padding: 8px 10px;
+}
+
+.lb3d-solve p {
+  margin: 0 0 6px;
+  text-align: center;
+  font-family: 'Lilita One', sans-serif;
+  font-size: 20px;
+}
+
+.lb3d-tip {
+  display: block;
+  text-align: center;
+  margin-bottom: 6px;
+  color: #ffe082;
+  font-weight: 800;
+}
+
+.lb3d-choices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.lb3d-choice {
+  min-height: 48px;
+  font-size: 16px;
+  padding: 6px;
+}
+
+.lb3d-learn,
+.lb3d-intel {
+  border: 0;
+  border-radius: 14px;
+  font-weight: 800;
+}
+
+.lb3d-learn {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translateX(-50%);
+  z-index: 6;
+  background: rgba(118, 255, 3, 0.94);
+  color: #12300a;
+  padding: 10px 14px;
+  max-width: min(520px, 86vw);
+  text-align: center;
+}
+
+.lb3d-intel {
+  display: block;
+  margin: 0 auto 6px;
+  padding: 6px 10px;
+  background: #23262e;
+  color: #fff;
+}
+
+.lb3d-ko {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  background: rgba(8, 16, 28, 0.45);
+  color: white;
+  text-align: center;
+}
+
+.lb3d-ko p {
+  margin: 0;
+  font-family: 'Lilita One', sans-serif;
+  font-size: 32px;
+}
+
+.lb3d-respawn {
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 28px;
+  font-weight: 800;
+  font-size: 20px;
+  color: white;
+  background: #00c853;
+  box-shadow: 0 5px 0 #009624;
+}
+
+.lb3d-emote-strip {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(118px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 6px;
+  z-index: 5;
+}
+
+.lb3d-emote {
+  width: 64px;
+  min-height: 64px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(13, 27, 42, 0.78);
+  color: white;
+  font-weight: 800;
+  display: grid;
+  justify-items: center;
+  padding: 6px 4px;
+}
+
+.lb3d-emote:disabled {
+  opacity: 0.55;
+}
+
+.lb3d-emote-caption {
+  position: absolute;
+  left: 50%;
+  top: 58px;
+  transform: translateX(-50%);
+  z-index: 5;
+  background: rgba(255, 213, 79, 0.94);
+  color: #5d4037;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 8px 14px;
+}
+
+.lb3d-respawn-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: rgba(129, 212, 250, 0.55);
+  animation: lb3d-flash 0.42s ease-out;
+}
+
+.lb3d-teammates {
+  position: absolute;
+  left: calc(8px + env(safe-area-inset-left));
+  top: calc(48px + env(safe-area-inset-top));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  z-index: 3;
+}
+
+@keyframes lb3d-flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .lb3d-solve {
+    width: min(360px, 92vw);
+  }
+
+  .lb3d-choices {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -1,10 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { GameViewport, playWorldHit } from '../../engine3d/GameViewport'
+import type { EngineApi } from '../../engine3d/types'
+import { createAdaptive, pickByTier, recordAdaptive, type AdaptiveState } from '../../learn/adaptive'
 import { BlockyAvatar } from '../../components/BlockyAvatar'
 import { PetCompanion } from '../../components/PetCompanion'
 import { SecretCoins } from '../../components/SecretCoins'
 import { BlockyRocket, LaunchpadBackdrop, StarMap } from '../../components/WorldScenes'
 import { PERFECT_ROUND_REWARD } from '../../progress'
 import type { GamePlayContext } from '../types'
+import { ROCKET_INTEL, type IntelCard } from '../../learn/intel'
 import { PLANETS, SPACE_QUESTIONS, type SpaceQuestion } from './data'
 import { makeMineProblem, type MineProblem } from './mining'
 
@@ -19,11 +23,19 @@ export function RocketSim({ ctx }: { ctx: GamePlayContext }) {
   const [question, setQuestion] = useState<SpaceQuestion>(() => SPACE_QUESTIONS[Math.floor(Math.random() * SPACE_QUESTIONS.length)])
   const [fact, setFact] = useState<string | null>(null)
   const [mining, setMining] = useState(false)
-  const [mineProblem, setMineProblem] = useState<MineProblem>(() => makeMineProblem())
+  const [mineProblem, setMineProblem] = useState<MineProblem>(() => makeMineProblem(1))
   const [mineMisses, setMineMisses] = useState(0)
   const [sparks, setSparks] = useState(false)
   const [perfect, setPerfect] = useState(false)
   const [launching, setLaunching] = useState(false)
+  const [adaptive, setAdaptive] = useState<AdaptiveState>(() => createAdaptive())
+  const [solveOpen, setSolveOpen] = useState(false)
+  const [tip, setTip] = useState<string | null>(null)
+  const [solveKind, setSolveKind] = useState<'science' | 'mine'>('science')
+  const [learned, setLearned] = useState<string[]>([])
+  const [learnFact, setLearnFact] = useState<string | null>(null)
+  const engineRef = useRef<EngineApi | null>(null)
+  const known = ROCKET_INTEL.filter((card) => learned.includes(card.id))
 
   const planet = currentWorld(ctx.rocket.currentPlanet, ctx.rocket.visitedPlanets.length, ctx.rocket.sector)
   const nextPlanet = nextWorld(ctx.rocket.visitedPlanets.length, ctx.rocket.sector)
@@ -32,15 +44,20 @@ export function RocketSim({ ctx }: { ctx: GamePlayContext }) {
   const rocketScale = useMemo(() => 1 + power * 0.04, [power])
 
   function nextQuestion() {
-    setQuestion(SPACE_QUESTIONS[Math.floor(Math.random() * SPACE_QUESTIONS.length)])
+    setQuestion(pickByTier(SPACE_QUESTIONS, adaptive.tier))
   }
 
   function answerScience(choice: string) {
-    if (choice !== question.answer) {
+    const correct = choice === question.answer
+    setAdaptive((prev) => recordAdaptive(prev, correct))
+    if (!correct) {
       ctx.playSfx('wrong')
       setFact(`Try again. ${question.fact}`)
+      setTip(question.fact)
       return
     }
+    setSolveOpen(false)
+    setTip(null)
     ctx.playSfx('coin')
     ctx.addCoins(10)
     ctx.reportQuest('punch')
@@ -87,12 +104,18 @@ export function RocketSim({ ctx }: { ctx: GamePlayContext }) {
   }
 
   function mineAnswer(choice: string) {
-    if (choice !== mineProblem.answer) {
+    const correct = choice === mineProblem.answer
+    setAdaptive((prev) => recordAdaptive(prev, correct))
+    if (!correct) {
       ctx.playSfx('wrong')
       setMineMisses((n) => n + 1)
       setFact('The crystal held tight. Try another blast!')
+      setTip(`The answer is ${mineProblem.answer}.`)
       return
     }
+    playWorldHit(engineRef.current, 'mine')
+    setSolveOpen(false)
+    setTip(null)
     ctx.playSfx('punch')
     setSparks(true)
     window.setTimeout(() => setSparks(false), 400)
@@ -104,12 +127,67 @@ export function RocketSim({ ctx }: { ctx: GamePlayContext }) {
       ctx.addCoins(PERFECT_ROUND_REWARD)
       setPerfect(true)
     }
-    setMineProblem(makeMineProblem())
+    setMineProblem(makeMineProblem(adaptive.tier))
     setFact('Crystal chunk blasted! Fuel gauge rising.')
   }
 
   return (
-    <div className="world-game rocket-sim" data-testid="rocket-sim">
+    <div className="world-game rocket-sim play-3d" data-testid="rocket-sim">
+      <GameViewport
+        worldId="rocket"
+        avatar={ctx.avatar}
+        petStage={ctx.petStage}
+        petSleeping={ctx.petSleeping}
+        coins={ctx.coins}
+        soundEnabled={ctx.soundEnabled}
+        collectedCoins={ctx.secrets.rocket}
+        hudLeft={`${planet?.name ?? 'Launchpad'} · Fuel ${ctx.rocket.fuelGauge}% · T${adaptive.tier}`}
+        actionLabel={planet ? 'MINE' : 'SCAN'}
+        learnFact={learnFact}
+        intelHint={solveKind === 'mine' ? mineProblem.prompt : known[0]?.fact ?? question.fact}
+        onLearn={(id) => {
+          const card = ROCKET_INTEL[Number(id.replace('learn-', ''))] as IntelCard | undefined
+          if (!card) return
+          setLearned((prev) => (prev.includes(card.id) ? prev : [...prev, card.id]))
+          setLearnFact(`${card.title}: ${card.fact}`)
+          setQuestion({ prompt: card.prompt, answer: card.answer, choices: card.choices, fact: card.fact })
+          ctx.updateRocket((prev) => ({ ...prev, fuelGauge: Math.min(100, prev.fuelGauge + 8) }))
+        }}
+        extraActions={[{ id: 'launch', label: 'LAUNCH' }]}
+        planetId={ctx.rocket.currentPlanet}
+        rocketPower={power}
+        solve={
+          solveOpen
+            ? solveKind === 'mine'
+              ? { prompt: mineProblem.prompt, choices: mineProblem.choices, tip }
+              : { prompt: question.prompt, choices: question.choices, tip }
+            : null
+        }
+        onExit={ctx.onExitToHub}
+        onToggleSound={() => undefined}
+        onCollectCoin={(id) => {
+          if (ctx.collectSecret('rocket', id)) ctx.playSfx('coin')
+        }}
+        onAction={(_target, extra) => {
+          if (extra === 'launch') {
+            launch()
+            return
+          }
+          setSolveKind(planet ? 'mine' : 'science')
+          if (planet) setMineProblem(makeMineProblem(adaptive.tier))
+          else if (!known.length) {
+            setLearnFact('Scan a glowing Info Beacon first to learn planet intel!')
+            return
+          } else {
+            const card = known[known.length - 1]
+            setQuestion({ prompt: card.prompt, answer: card.answer, choices: card.choices, fact: card.fact })
+          }
+          setSolveOpen(true)
+        }}
+        onSolve={(choice) => (solveKind === 'mine' ? mineAnswer(choice) : answerScience(choice))}
+        engineRef={engineRef}
+      />
+      <div hidden>
       <div className="game-toolbar">
         <button className="chunk-btn ghost" type="button" onClick={ctx.onExitToHub}>
           Hub
@@ -230,6 +308,7 @@ export function RocketSim({ ctx }: { ctx: GamePlayContext }) {
       <button className="chunk-btn play huge" type="button" data-testid="launch-rocket" disabled={ctx.rocket.fuelGauge < 100 || !nextPlanet} onClick={launch}>
         LAUNCH!
       </button>
+      </div>
     </div>
   )
 }

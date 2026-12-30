@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -19,8 +20,16 @@ import {
   streakRewardFor,
   syncCalendar,
 } from '../progress'
+import {
+  loadProfileIndex,
+  markPickerSeen,
+  nextProfileId,
+  persistProfileIndex,
+  shouldShowPicker,
+  type PlayerProfile,
+} from '../profiles'
 import { findItem } from '../shopCatalog'
-import { loadSave, persistSave } from '../storage'
+import { DEFAULT_SAVE, loadSave, persistSave } from '../storage'
 import type {
   AvatarLoadout,
   DailyQuestId,
@@ -57,11 +66,18 @@ interface AppStateValue extends SaveData {
   weekendMultiplier: number
   evolutionEvent: { stage: number; name: string; bonus: number } | null
   clearEvolutionEvent: () => void
+  profiles: PlayerProfile[]
+  activeProfileId: string
+  pickerOpen: boolean
+  openPicker: () => void
+  closePicker: () => void
+  switchProfile: (id: string) => void
+  addProfile: (nickname: string, outfit: string) => void
 }
 
 const AppStateContext = createContext<AppStateValue | null>(null)
 
-const CATEGORY_TO_AVATAR: Record<ShopCategory, keyof AvatarLoadout> = {
+const CATEGORY_TO_AVATAR: Partial<Record<ShopCategory, keyof AvatarLoadout>> = {
   hats: 'hat',
   gloves: 'gloves',
   outfits: 'outfit',
@@ -69,11 +85,24 @@ const CATEGORY_TO_AVATAR: Record<ShopCategory, keyof AvatarLoadout> = {
 }
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [save, setSave] = useState<SaveData>(() => loadSave())
+  const [profileIndex, setProfileIndex] = useState(() => loadProfileIndex())
+  const profileIdRef = useRef(profileIndex.activeId)
+  const [save, setSave] = useState<SaveData>(() => loadSave(profileIndex.activeId))
+  const [pickerOpen, setPickerOpen] = useState(() => shouldShowPicker())
   const [evolutionEvent, setEvolutionEvent] = useState<{ stage: number; name: string; bonus: number } | null>(null)
 
   useEffect(() => {
-    persistSave(save)
+    persistSave(save, profileIdRef.current)
+    setProfileIndex((prev) => {
+      const profiles = prev.profiles.map((profile) =>
+        profile.id === profileIdRef.current
+          ? { ...profile, nickname: save.nickname, outfit: save.avatar.outfit }
+          : profile,
+      )
+      const next = { ...prev, profiles }
+      persistProfileIndex(next)
+      return next
+    })
   }, [save])
 
   useEffect(() => {
@@ -205,6 +234,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const equip = useCallback((category: ShopCategory, id: string) => {
     const slot = CATEGORY_TO_AVATAR[category]
+    if (!slot) return
     setSave((prev) => {
       if (!prev.unlocked[category].includes(id)) return prev
       return { ...prev, avatar: { ...prev.avatar, [slot]: id } }
@@ -221,6 +251,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         const slot = CATEGORY_TO_AVATAR[category]
         if (owned) {
           result = 'equipped'
+          if (!slot) return prev
           return { ...prev, avatar: { ...prev.avatar, [slot]: id } }
         }
         if (prev.coins < item.price) {
@@ -232,12 +263,57 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           ...prev,
           coins: prev.coins - item.price,
           unlocked: { ...prev.unlocked, [category]: [...prev.unlocked[category], id] },
-          avatar: { ...prev.avatar, [slot]: id },
+          avatar: slot ? { ...prev.avatar, [slot]: id } : prev.avatar,
         }
       })
       return result
     },
     [],
+  )
+
+  const openPicker = useCallback(() => setPickerOpen(true), [])
+  const closePicker = useCallback(() => {
+    markPickerSeen()
+    setPickerOpen(false)
+  }, [])
+
+  const switchProfile = useCallback(
+    (id: string) => {
+      persistSave(save, profileIdRef.current)
+      profileIdRef.current = id
+      setProfileIndex((prev) => {
+        const next = { ...prev, activeId: id }
+        persistProfileIndex(next)
+        return next
+      })
+      setSave(loadSave(id))
+      setEvolutionEvent(null)
+    },
+    [save],
+  )
+
+  const addProfile = useCallback(
+    (nickname: string, outfit: string) => {
+      persistSave(save, profileIdRef.current)
+      const id = nextProfileId(profileIndex.profiles)
+      const nick = nickname.trim().slice(0, 16) || 'BloxKid'
+      const nextSave = syncCalendar(structuredClone(DEFAULT_SAVE))
+      nextSave.nickname = nick
+      nextSave.avatar.outfit = outfit
+      nextSave.unlocked.outfits = Array.from(new Set(['classic-blue', outfit]))
+      persistSave(nextSave, id)
+      const profile = { id, nickname: nick, outfit }
+      profileIdRef.current = id
+      setProfileIndex((prev) => {
+        const next = { activeId: id, profiles: [...prev.profiles, profile] }
+        persistProfileIndex(next)
+        return next
+      })
+      setSave(nextSave)
+      setEvolutionEvent(null)
+      markPickerSeen()
+    },
+    [profileIndex.profiles, save],
   )
 
   const pet = useMemo(() => petFromLifetime(save.stats.totalCoinsEarned), [save.stats.totalCoinsEarned])
@@ -265,6 +341,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       weekendMultiplier: coinMultiplier(),
       evolutionEvent,
       clearEvolutionEvent,
+      profiles: profileIndex.profiles,
+      activeProfileId: profileIndex.activeId,
+      pickerOpen,
+      openPicker,
+      closePicker,
+      switchProfile,
+      addProfile,
     }),
     [
       save,
@@ -287,6 +370,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       collectSecret,
       evolutionEvent,
       clearEvolutionEvent,
+      profileIndex,
+      pickerOpen,
+      openPicker,
+      closePicker,
+      switchProfile,
+      addProfile,
     ],
   )
 
