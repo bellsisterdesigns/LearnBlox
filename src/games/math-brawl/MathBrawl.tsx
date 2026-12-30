@@ -1,0 +1,429 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { PERFECT_ROUND_REWARD } from '../../progress'
+import type { GamePlayContext } from '../types'
+import { BattleArena, type EnemyPose, type HeroPose } from './BattleArena'
+import { enemyForWave } from './enemies'
+import { answersMatch, generateProblem, type GradeMode, type MathProblem, type TopicFilter } from './mathGenerator'
+
+const IMPACTS = ['POW!', 'BAM!', 'WHACK!', 'KAPOW!']
+const SUPER_IMPACTS: Record<string, string> = {
+  'classic-pow': 'SUPER CRIT!',
+  'fire-burst': 'FIRE SMASH!',
+  'lightning-zap': 'ZAP CRIT!',
+  'rainbow-smash': 'RAINBOW KO!',
+}
+
+type Phase = 'start' | 'play' | 'busy' | 'pause' | 'complete'
+
+export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
+  const [grade, setGrade] = useState<GradeMode>('mix')
+  const [topic, setTopic] = useState<TopicFilter>('all')
+  const [phase, setPhase] = useState<Phase>('start')
+  const [wave, setWave] = useState(1)
+  const [hearts, setHearts] = useState(5)
+  const [combo, setCombo] = useState(0)
+  const [enemyHp, setEnemyHp] = useState(() => enemyForWave(1).maxHp)
+  const [problem, setProblem] = useState<MathProblem>(() => generateProblem('mix', 'all'))
+  const [heroPose, setHeroPose] = useState<HeroPose>('idle')
+  const [enemyPose, setEnemyPose] = useState<EnemyPose>('idle')
+  const [impact, setImpact] = useState<string | null>(null)
+  const [damage, setDamage] = useState<number | null>(null)
+  const [coinsFly, setCoinsFly] = useState<number | null>(null)
+  const [shaking, setShaking] = useState(false)
+  const [flashAnswer, setFlashAnswer] = useState<string | null>(null)
+  const [useKeypad, setUseKeypad] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [earned, setEarned] = useState(0)
+  const [punches, setPunches] = useState(0)
+  const [hitStreak, setHitStreak] = useState(0)
+  const [waveMisses, setWaveMisses] = useState(0)
+  const [perfect, setPerfect] = useState(false)
+  const [petCheer, setPetCheer] = useState(false)
+  const [doubleCoins, setDoubleCoins] = useState(false)
+  const [shield, setShield] = useState(false)
+  const [megaCrit, setMegaCrit] = useState(false)
+  const [powerBanner, setPowerBanner] = useState<string | null>(null)
+  const [firstKoDrop, setFirstKoDrop] = useState(true)
+  const timers = useRef<number[]>([])
+
+  const enemy = useMemo(() => enemyForWave(wave), [wave])
+
+  useEffect(() => {
+    return () => {
+      timers.current.forEach((id) => window.clearTimeout(id))
+    }
+  }, [])
+
+  function later(fn: () => void, ms: number) {
+    const id = window.setTimeout(fn, ms)
+    timers.current.push(id)
+  }
+
+  function nextProblem() {
+    setProblem(generateProblem(grade, topic, problem.prompt))
+    setTyped('')
+    setFlashAnswer(null)
+  }
+
+  function startBattle() {
+    ctx.playSfx('click')
+    const first = enemyForWave(1)
+    setWave(1)
+    setHearts(5)
+    setCombo(0)
+    setEnemyHp(first.maxHp)
+    setEarned(0)
+    setPunches(0)
+    setHitStreak(0)
+    setWaveMisses(0)
+    setPerfect(false)
+    setDoubleCoins(false)
+    setShield(false)
+    setMegaCrit(false)
+    setPowerBanner(null)
+    setFirstKoDrop(true)
+    setHeroPose('idle')
+    setEnemyPose('idle')
+    setProblem(generateProblem(grade, topic, problem.prompt))
+    setPhase('play')
+    ctx.recordStat('gamesPlayed')
+  }
+
+  function award(amount: number) {
+    const total = doubleCoins ? amount * 2 : amount
+    ctx.addCoins(total)
+    setEarned((n) => n + total)
+  }
+
+  function dropPowerUp(force = false) {
+    if (!force && Math.random() > 0.45) return
+    const drops = [
+      { id: 'double', label: '2x Double Coins!' },
+      { id: 'shield', label: 'Shield ready!' },
+      { id: 'mega', label: 'Mega Crit armed!' },
+      { id: 'heart', label: 'Heart Refill!' },
+    ] as const
+    const drop = drops[Math.floor(Math.random() * drops.length)]
+    ctx.playSfx('powerup')
+    setPowerBanner(`POWER-UP! ${drop.label}`)
+    later(() => setPowerBanner(null), 1400)
+    if (drop.id === 'double') setDoubleCoins(true)
+    if (drop.id === 'shield') setShield(true)
+    if (drop.id === 'mega') setMegaCrit(true)
+    if (drop.id === 'heart') setHearts((h) => Math.min(5, h + 1))
+  }
+
+  function submitAnswer(raw: string) {
+    if (phase !== 'play') return
+    const correct = answersMatch(raw, problem.answer)
+    setPhase('busy')
+
+    if (correct) {
+      const nextCombo = combo + 1
+      const nextStreak = hitStreak + 1
+      const superReady = nextCombo >= 3
+      const baseDmg = superReady ? 2 : 1
+      const dmg = megaCrit ? baseDmg * 3 : baseDmg
+      const comboBonus = nextCombo >= 2 ? 5 : 0
+      const superBonus = superReady ? 10 : 0
+      const coins = 10 + comboBonus + superBonus
+      const remaining = Math.max(0, enemyHp - dmg)
+
+      setCombo(superReady ? 0 : nextCombo)
+      setHitStreak(nextStreak)
+      setMegaCrit(false)
+      setPetCheer(true)
+      setHeroPose('punch')
+      setEnemyPose('hit')
+      setShaking(true)
+      setDamage(dmg)
+      setCoinsFly(doubleCoins ? coins * 2 : coins)
+      setImpact(megaCrit ? 'MEGA CRIT!' : superReady ? SUPER_IMPACTS[ctx.avatar.effect] ?? 'SUPER CRIT!' : IMPACTS[punches % IMPACTS.length])
+      ctx.playSfx(superReady || megaCrit ? 'superPunch' : 'punch')
+      later(() => ctx.playSfx('coin'), 120)
+      ctx.recordStat('correct')
+      ctx.recordStat('punches')
+      ctx.reportQuest('punch')
+      ctx.reportQuest('combo', nextStreak)
+      if (superReady) ctx.recordStat('superPunches')
+      if (nextCombo === 2) ctx.playSfx('charge')
+      if (superReady) dropPowerUp()
+      award(coins)
+      setPunches((n) => n + 1)
+      setEnemyHp(remaining)
+
+      later(() => {
+        setHeroPose('idle')
+        setPetCheer(false)
+        setShaking(false)
+        setDamage(null)
+        setCoinsFly(null)
+        setImpact(null)
+        if (remaining <= 0) {
+          setEnemyPose('ko')
+          ctx.playSfx('ko')
+          const boss = wave % 5 === 0
+          if (boss) {
+            award(50)
+            ctx.recordStat('bossesDefeated')
+            ctx.reportQuest('boss')
+            ctx.playSfx('fanfare')
+          } else {
+            ctx.reportQuest('ko')
+          }
+          if (wave % 5 === 0 || wave % 10 === 0) {
+            award(20 + wave)
+          }
+          if (waveMisses === 0) {
+            ctx.addCoins(PERFECT_ROUND_REWARD)
+            setPerfect(true)
+          }
+          dropPowerUp(firstKoDrop)
+          setFirstKoDrop(false)
+          setDoubleCoins(false)
+          setWaveMisses(0)
+          const nextWave = wave + 1
+          ctx.recordStat('bestWave', wave)
+          later(() => {
+            const spawned = enemyForWave(nextWave)
+            setWave(nextWave)
+            setEnemyHp(spawned.maxHp)
+            setEnemyPose('idle')
+            setPerfect(false)
+            nextProblem()
+            setPhase('play')
+          }, 700)
+        } else {
+          setEnemyPose('idle')
+          nextProblem()
+          setPhase('play')
+        }
+      }, 620)
+      return
+    }
+
+    const blocked = shield
+    const nextHearts = blocked ? hearts : hearts - 1
+    setCombo(0)
+    setHitStreak(0)
+    setWaveMisses((n) => n + 1)
+    if (blocked) setShield(false)
+    setHearts(nextHearts)
+    setHeroPose('hurt')
+    setFlashAnswer(blocked ? `Shield blocked the bonk! Answer: ${problem.answer}` : problem.answer)
+    setShaking(true)
+    ctx.playSfx(blocked ? 'powerup' : 'wrong')
+    ctx.recordStat('wrong')
+
+    later(() => {
+      setHeroPose('idle')
+      setShaking(false)
+      if (nextHearts <= 0) {
+        ctx.recordStat('bestWave', Math.max(0, wave - 1) || wave)
+        ctx.playSfx('fanfare')
+        setPhase('complete')
+      } else {
+        nextProblem()
+        setPhase('play')
+      }
+    }, 1100)
+  }
+
+  function onKey(digit: string) {
+    if (phase !== 'play') return
+    ctx.playSfx('click')
+    if (digit === 'back') {
+      setTyped((v) => v.slice(0, -1))
+      return
+    }
+    if (digit === 'go') {
+      if (typed) submitAnswer(typed)
+      return
+    }
+    setTyped((v) => (v.length < 8 ? v + digit : v))
+  }
+
+  return (
+    <div className="math-brawl" data-testid="math-brawl">
+      <div className="game-toolbar">
+        <button className="chunk-btn ghost" type="button" onClick={ctx.onExitToHub}>
+          Hub
+        </button>
+        <h1>Math Brawl Arena</h1>
+        <button
+          className="chunk-btn ghost"
+          type="button"
+          onClick={() => {
+            if (phase === 'play') setPhase('pause')
+          }}
+        >
+          Pause
+        </button>
+      </div>
+
+      <BattleArena
+        avatar={ctx.avatar}
+        enemy={enemy}
+        enemyHp={enemyHp}
+        wave={wave}
+        hearts={hearts}
+        combo={combo}
+        heroPose={heroPose}
+        enemyPose={enemyPose}
+        impact={impact}
+        damage={damage}
+        coinsFly={coinsFly}
+        shaking={shaking}
+        effect={ctx.avatar.effect}
+        petStage={ctx.petStage}
+        petSleeping={ctx.petSleeping}
+        petCheer={petCheer}
+        secrets={ctx.secrets.math}
+        onSecret={(id) => {
+          if (ctx.collectSecret('math', id)) ctx.playSfx('coin')
+        }}
+        powerBadges={[
+          doubleCoins ? '2x Coins' : '',
+          shield ? 'Shield' : '',
+          megaCrit ? 'Mega Crit' : '',
+        ].filter(Boolean)}
+        powerBanner={powerBanner}
+      />
+      {perfect ? <p className="perfect-banner" data-testid="perfect-round">PERFECT ROUND! +30 Coins</p> : null}
+
+      <section className="math-panel">
+        <div className="math-panel-head">
+          <span>Solve to Punch!</span>
+          <button
+            className={`toggle-chip ${useKeypad ? 'on' : ''}`}
+            type="button"
+            onClick={() => setUseKeypad((v) => !v)}
+          >
+            {useKeypad ? 'Choices' : 'Keypad'}
+          </button>
+        </div>
+        <p className="math-prompt" data-testid="math-prompt">
+          {problem.prompt}
+        </p>
+        {flashAnswer ? (
+          <p className="answer-flash" data-testid="answer-flash">
+            Correct answer: {flashAnswer}
+          </p>
+        ) : null}
+
+        {useKeypad ? (
+          <div className="keypad" data-testid="keypad">
+            <div className="typed-answer">{typed || ' '}</div>
+            <div className="keypad-grid">
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', '/', '0', 'back'].map((key) => (
+                <button key={key} className="chunk-btn key" type="button" onClick={() => onKey(key)}>
+                  {key === 'back' ? '⌫' : key}
+                </button>
+              ))}
+            </div>
+            <button className="chunk-btn play" type="button" onClick={() => onKey('go')}>
+              PUNCH!
+            </button>
+          </div>
+        ) : (
+          <div className="choice-grid">
+            {problem.choices.map((choice) => (
+              <button
+                key={choice}
+                className="chunk-btn choice"
+                type="button"
+                data-testid="answer-choice"
+                disabled={phase !== 'play'}
+                onClick={() => submitAnswer(choice)}
+              >
+                {choice}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {phase === 'start' || phase === 'pause' ? (
+        <div className="overlay" data-testid="brawl-overlay">
+          <div className="overlay-card studs">
+            <h2>{phase === 'pause' ? 'Paused' : 'Math Brawl Arena'}</h2>
+            <p>Pick a grade and topic, then punch with correct answers!</p>
+            <GradeTopicPicker grade={grade} topic={topic} onGrade={setGrade} onTopic={setTopic} />
+            <button className="chunk-btn play huge" type="button" data-testid="start-brawl" onClick={startBattle}>
+              {phase === 'pause' ? 'Restart Battle' : 'Enter Arena'}
+            </button>
+            {phase === 'pause' ? (
+              <button className="chunk-btn" type="button" onClick={() => setPhase('play')}>
+                Keep Fighting
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {phase === 'complete' ? (
+        <div className="overlay" data-testid="battle-complete">
+          <div className="overlay-card studs">
+            <h2>Battle Complete!</h2>
+            <p>You keep every BloxCoin you earned.</p>
+            <ul className="summary-list">
+              <li>Wave reached: {wave}</li>
+              <li>Punches landed: {punches}</li>
+              <li>Coins earned: {earned}</li>
+            </ul>
+            <button className="chunk-btn play huge" type="button" onClick={startBattle}>
+              Play Again
+            </button>
+            <button className="chunk-btn gold" type="button" onClick={ctx.onVisitShop}>
+              Visit BloxShop
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function GradeTopicPicker({
+  grade,
+  topic,
+  onGrade,
+  onTopic,
+}: {
+  grade: GradeMode
+  topic: TopicFilter
+  onGrade: (grade: GradeMode) => void
+  onTopic: (topic: TopicFilter) => void
+}) {
+  return (
+    <div className="picker">
+      <div className="chip-row" role="group" aria-label="Grade">
+        {(
+          [
+            ['3', '3rd Grade'],
+            ['4', '4th Grade'],
+            ['mix', 'Mix (3rd & 4th)'],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} className={`toggle-chip ${grade === id ? 'on' : ''}`} type="button" onClick={() => onGrade(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="chip-row" role="group" aria-label="Topic">
+        {(
+          [
+            ['all', 'All'],
+            ['muldiv', '× & ÷'],
+            ['addsub', '+ & −'],
+            ['word', 'Word & Missing #'],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} className={`toggle-chip ${topic === id ? 'on' : ''}`} type="button" onClick={() => onTopic(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
