@@ -109,7 +109,7 @@ export function renderWorldThumb(gameId: string, avatar: AvatarLoadout, petStage
   player.position.copy(world.spawn)
   player.rotation.y = Math.PI * 0.15
   scene.add(player)
-  const pet = createPet(petStage)
+  const pet = createPet(petStage, avatar.pet)
   pet.position.set(world.spawn.x + 1.2, 0.1, world.spawn.z + 0.6)
   scene.add(pet)
 

@@ -40,6 +40,14 @@ export interface BuiltWorld {
   crown?: { mesh: THREE.Object3D; x: number; y: number; z: number } | null
   cover?: { x: number; z: number }[]
   portals?: { id: string; label: string; x: number; y: number; z: number; r: number; tx: number; ty: number; tz: number }[]
+  chamber?: {
+    minX: number
+    maxX: number
+    minZ: number
+    maxZ: number
+    bossSpawn: { x: number; z: number; top: number }
+    waypoints: { x: number; z: number }[]
+  }
   update: (dt: number, time: number) => void
 }
 
@@ -166,8 +174,8 @@ function makeDrone(root: THREE.Group, drones: WorldDrone[], id: string, x: numbe
   drones.push({ id, mesh, hp: 1 })
 }
 
-function emptyExtras(): Pick<BuiltWorld, 'crates' | 'orbs' | 'drones' | 'flags' | 'trophy' | 'crown' | 'cover' | 'portals'> {
-  return { crates: [], orbs: [], drones: [], flags: [], trophy: null, crown: null, cover: [], portals: [] }
+function emptyExtras(): Pick<BuiltWorld, 'crates' | 'orbs' | 'drones' | 'flags' | 'trophy' | 'crown' | 'cover' | 'portals' | 'chamber'> {
+  return { crates: [], orbs: [], drones: [], flags: [], trophy: null, crown: null, cover: [], portals: [], chamber: undefined }
 }
 
 function energyCurtain(root: THREE.Group, color: number, x: number, y: number, z: number) {
@@ -213,6 +221,7 @@ function neonSign(root: THREE.Group, text: string, color: number, x: number, y: 
   sprite.position.set(x, y, z)
   root.add(sprite)
   root.add(box(width + 0.2, 0.12, 0.12, color, x, y - 0.85, z))
+  return sprite
 }
 
 function floorRing(root: THREE.Group, color: number, radius = 4.2) {
@@ -329,7 +338,100 @@ export function buildWorld(
   filled.flags = filled.flags ?? []
   filled.cover = filled.cover ?? []
   filled.portals = filled.portals ?? []
+  filled.chamber = filled.chamber
   return addSpawnPad(filled)
+}
+
+function neonEdge(root: THREE.Group, w: number, h: number, d: number, color: number, x: number, y: number, z: number) {
+  const trim = 0.1
+  root.add(box(w + 0.06, trim, trim, color, x, y + h / 2, z + d / 2, 'neon'))
+  root.add(box(w + 0.06, trim, trim, color, x, y + h / 2, z - d / 2, 'neon'))
+  root.add(box(trim, trim, d + 0.06, color, x + w / 2, y + h / 2, z, 'neon'))
+  root.add(box(trim, trim, d + 0.06, color, x - w / 2, y + h / 2, z, 'neon'))
+  root.add(box(trim, h, trim, color, x + w / 2, y, z + d / 2, 'neon'))
+  root.add(box(trim, h, trim, color, x - w / 2, y, z + d / 2, 'neon'))
+  root.add(box(trim, h, trim, color, x + w / 2, y, z - d / 2, 'neon'))
+  root.add(box(trim, h, trim, color, x - w / 2, y, z - d / 2, 'neon'))
+}
+
+function chamberWall(
+  root: THREE.Group,
+  colliders: Collider[],
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  z: number,
+  trim: number,
+) {
+  const mesh = solid(root, colliders, w, h, d, 0x12141c, x, h / 2, z, 'studs')
+  const material = mesh.material as THREE.MeshStandardMaterial
+  material.transparent = false
+  material.opacity = 1
+  material.depthWrite = true
+  material.depthTest = true
+  mesh.userData.chamberWall = true
+  neonEdge(root, w, h, d, trim, x, h / 2, z)
+}
+
+function addBossChamber(
+  root: THREE.Group,
+  colliders: Collider[],
+  originZ: number,
+  trim: number,
+): NonNullable<BuiltWorld['chamber']> {
+  const half = 18
+  const wallH = 10.4
+  root.add(box(40, 0.28, 40, 0x0b0d14, 0, -0.12, originZ, 'studs'))
+  root.add(box(40, 0.22, 40, 0x07080e, 0, wallH + 0.2, originZ, 'studs'))
+  for (let i = -16; i <= 16; i += 4) {
+    root.add(box(0.06, 0.04, 36, 0x1c2740, i, 0.04, originZ, 'neon'))
+    root.add(box(36, 0.04, 0.06, 0x1c2740, 0, 0.04, originZ + i, 'neon'))
+  }
+  chamberWall(root, colliders, 40, wallH, 1.4, 0, originZ - half, trim)
+  chamberWall(root, colliders, 40, wallH, 1.4, 0, originZ + half, trim)
+  chamberWall(root, colliders, 1.4, wallH, 40, -half, originZ, trim)
+  chamberWall(root, colliders, 1.4, wallH, 40, half, originZ, trim)
+  // Wide Backrooms corridors. Keep the entrance lane clear so the 3P camera is never born inside a wall.
+  chamberWall(root, colliders, 1.6, wallH, 11, -7.4, originZ + 1.5, trim)
+  chamberWall(root, colliders, 1.6, wallH, 11, 7.4, originZ + 4.5, trim)
+  chamberWall(root, colliders, 11, wallH, 1.6, -5.2, originZ + 9.2, trim)
+  chamberWall(root, colliders, 11, wallH, 1.6, 5.4, originZ - 3.4, trim)
+  chamberWall(root, colliders, 1.6, wallH, 8, -12.6, originZ + 7, trim)
+  chamberWall(root, colliders, 1.6, wallH, 8, 12.6, originZ - 2, trim)
+  chamberWall(root, colliders, 7.5, wallH, 1.6, 11.2, originZ + 11.4, trim)
+  chamberWall(root, colliders, 7.5, wallH, 1.6, -11.2, originZ - 8.6, trim)
+  const returnZ = originZ - 14.2
+  root.add(box(0.2, 4.4, 0.2, 0x76ff03, -2.2, 2.3, returnZ, 'neon'))
+  root.add(box(0.2, 4.4, 0.2, 0x76ff03, 2.2, 2.3, returnZ, 'neon'))
+  root.add(box(4.6, 0.2, 0.2, 0x76ff03, 0, 4.5, returnZ, 'neon'))
+  energyCurtain(root, 0x76ff03, 0, 2.3, returnZ)
+  neonSign(root, 'RETURN', 0x76ff03, 0, 5.3, returnZ, 4.6)
+  root.add(box(2.4, 0.14, 2.4, 0x69f0ae, 0, 0.08, returnZ, 'neon'))
+  glowHalo(root, 0x69f0ae, 0, 0.4, returnZ, 1.1)
+  const chamberSign = neonSign(root, 'BOSS CHAMBER', trim, 0, 5.6, originZ - 8.2, 7.2)
+  chamberSign.material.depthTest = true
+  chamberSign.userData.chamberSign = true
+  return {
+    minX: -17,
+    maxX: 17,
+    minZ: originZ - 17,
+    maxZ: originZ + 17,
+    bossSpawn: { x: 10.2, z: originZ + 6.2, top: 0 },
+    waypoints: [
+      { x: 0, z: originZ - 11 },
+      { x: 0, z: originZ - 6 },
+      { x: 0, z: originZ + 1 },
+      { x: 10.2, z: originZ + 1 },
+      { x: 10.2, z: originZ + 6.2 },
+      { x: 9.4, z: originZ + 14.2 },
+      { x: 0, z: originZ + 13 },
+      { x: -10.2, z: originZ + 13 },
+      { x: -10.2, z: originZ + 4 },
+      { x: -10.2, z: originZ - 4 },
+      { x: 4.2, z: originZ + 6 },
+    ],
+  }
 }
 
 function buildMath(): BuiltWorld {
@@ -417,8 +519,6 @@ function buildMath(): BuiltWorld {
   makeCrate(root, crates, 'crate-3', -10, 0, -2, 0x29b6f6)
   makeCrate(root, crates, 'crate-4', 8.5, 0, 8, 0xffd54f)
   makeCrate(root, crates, 'crate-5', -22, 0, -12, 0xffca28)
-  makeCrate(root, crates, 'crate-6', 22, 0, 12, 0x29b6f6)
-  makeCrate(root, crates, 'crate-7', 0, 1.2, 24, 0xffd54f)
   makeOrb(root, orbs, 'orb-magnet', 'magnet', -2.4, 1.2, 2.2)
   makeOrb(root, orbs, 'orb-speed', 'speed', 3.2, 1.2, -1.4)
   makeOrb(root, orbs, 'orb-shield', 'shield', 0, 1.2, -6)
@@ -468,15 +568,12 @@ function buildMath(): BuiltWorld {
   }
   const fighter = makeFighter('Slime Block', 0x66bb6a, 4.4, 1.2, 4.6)
   root.add(fighter.group)
+  const chamberZ = 88
+  const chamber = addBossChamber(root, colliders, chamberZ, 0xff1744)
   const coins = addCoins(root, [
     [4.4, 2.1, 4.6],
-    [-6.5, 2.1, -5.4],
-    [12, 0.9, 8],
-    [-24, 0.9, 4],
-    [24, 0.9, -4],
     [-18, 0.9, -16],
     [12, 6.4, -24],
-    [0, 2.2, 24],
   ])
   return {
     root,
@@ -489,7 +586,7 @@ function buildMath(): BuiltWorld {
     gravity: 22,
     pedestal: { x: 4.4, z: 4.6, top: 1.2 },
     fighter,
-    bounds: 36,
+    bounds: 108,
     pads: [
       { kind: 'jump', x: -8, z: 10, r: 1.3 },
       { kind: 'jump', x: 10, z: -12, r: 1.3 },
@@ -520,9 +617,10 @@ function buildMath(): BuiltWorld {
     crown: { mesh: crown, x: 2.6, y: 8.5, z: -4.4 },
     cover: [],
     portals: [
-      { id: 'champs', label: 'CHAMPS ARENA!', x: 0, y: 0, z: -14, r: 2.1, tx: 0, ty: 1.25, tz: 22 },
-      { id: 'return', label: 'BACK TO PARKOUR', x: 0, y: 1.2, z: 27.2, r: 1.8, tx: 0, ty: 0, tz: -10.5 },
+      { id: 'champs', label: 'BOSS CHAMBER!', x: 0, y: 0, z: -14, r: 2.1, tx: 0, ty: 0, tz: chamberZ - 5 },
+      { id: 'return', label: 'BACK TO ARENA', x: 0, y: 0, z: chamberZ - 14.2, r: 1.8, tx: 0, ty: 0, tz: -10.5 },
     ],
+    chamber,
     update: (_dt, time) => {
       trophy.rotation.y = time * 0.7
       trophy.position.y = 9.4 + Math.sin(time * 1.4) * 0.18
@@ -776,11 +874,11 @@ function buildRivals(): BuiltWorld {
   wavingFlag(root, flags, 14, 12, 0xff4fd8)
   wavingFlag(root, flags, -14, -16, 0x00e5ff)
   wavingFlag(root, flags, 14, -16, 0xff4fd8)
-  const score = box(7.2, 1.6, 0.2, 0x101828, 0, 9.2, -8)
+  const score = box(7.2, 1.6, 0.2, 0x101828, 0, 10.6, -8)
   root.add(score)
-  neonSign(root, 'CYAN VS MAGENTA', 0x00e5ff, 0, 9.2, -7.6, 9.2)
-  glowHalo(root, 0x00e5ff, -3.2, 9.2, -8, 0.7)
-  glowHalo(root, 0xff4fd8, 3.2, 9.2, -8, 0.7)
+  neonSign(root, 'CYAN VS MAGENTA', 0x00e5ff, 0, 10.6, -7.6, 9.2)
+  glowHalo(root, 0x00e5ff, -3.2, 10.6, -8, 0.7)
+  glowHalo(root, 0xff4fd8, 3.2, 10.6, -8, 0.7)
   for (const x of [-18, 18]) {
     solid(root, colliders, 1.4, 3.2, 22, x < 0 ? 0x00bcd4 : 0xd81b60, x, 1.6, -4, 'neon')
     root.add(box(0.14, 0.14, 20, x < 0 ? 0x00e5ff : 0xff4fd8, x > 0 ? x - 0.8 : x + 0.8, 3.3, -4))
@@ -815,7 +913,6 @@ function buildRivals(): BuiltWorld {
   makeCrate(root, crates, 'r-crate-2', 3.6, 0, -1.6, 0xff4fd8)
   makeCrate(root, crates, 'r-crate-3', 0, 0, -3.2, 0x7c4dff)
   makeCrate(root, crates, 'r-crate-4', -20, 0, 10, 0x00e5ff)
-  makeCrate(root, crates, 'r-crate-5', 20, 0, -10, 0xff4fd8)
   solid(root, colliders, 8, 0.5, 8, 0x311b92, 0, 0.25, 18, 'neon')
   root.add(box(0.18, 4.2, 0.18, 0x00e5ff, -2.2, 2.3, 21, 'neon'))
   root.add(box(0.18, 4.2, 0.18, 0xff4fd8, 2.2, 2.3, 21, 'neon'))
@@ -836,14 +933,12 @@ function buildRivals(): BuiltWorld {
   makeDrone(root, drones, 'drone-3', 0, 3.2, -8, 0xfff176)
   const fighter = makeFighter('Rival Bot', 0xff4fd8, 0, 0, -7, false, 'visor')
   root.add(fighter.group)
+  const rivalsChamberZ = 88
+  const rivalsChamber = addBossChamber(root, colliders, rivalsChamberZ, 0xff4fd8)
   const coins = addCoins(root, [
     [-5.2, 2.3, 1.2],
-    [5.2, 2.3, -0.4],
     [10, 0.9, 8],
-    [-22, 0.9, 2],
-    [22, 0.9, -6],
     [-4.4, 6.4, 4],
-    [0, 1.3, 18],
   ])
   return {
     root,
@@ -856,7 +951,7 @@ function buildRivals(): BuiltWorld {
     gravity: 22,
     pedestal: { x: -5.2, z: 1.2, top: 1.5 },
     fighter,
-    bounds: 34,
+    bounds: 108,
     pads: [
       { kind: 'speed', x: -12, z: 8, r: 1.4 },
       { kind: 'speed', x: 12, z: 8, r: 1.4 },
@@ -881,13 +976,14 @@ function buildRivals(): BuiltWorld {
       { x: 2.6, z: -5.4 },
     ],
     portals: [
-      { id: 'showdown', label: 'SHOWDOWN PAD!', x: 0, y: 0, z: -14, r: 2.1, tx: 0, ty: 0.55, tz: 16.4 },
-      { id: 'return', label: 'BACK TO DUEL', x: 0, y: 0.5, z: 21, r: 1.8, tx: 0, ty: 0, tz: -10.5 },
+      { id: 'showdown', label: 'BOSS CHAMBER!', x: 0, y: 0, z: -14, r: 2.1, tx: 0, ty: 0, tz: rivalsChamberZ - 5 },
+      { id: 'return', label: 'BACK TO DUEL', x: 0, y: 0, z: rivalsChamberZ - 14.2, r: 1.8, tx: 0, ty: 0, tz: -10.5 },
     ],
+    chamber: rivalsChamber,
     update: (_dt, time) => {
       rivalsCurtain.material.opacity = 0.28 + Math.sin(time * 4) * 0.12
       rivalsReturn.material.opacity = 0.28 + Math.sin(time * 4.2) * 0.12
-      score.position.y = 9.2 + Math.sin(time * 1.2) * 0.12
+      score.position.y = 10.6 + Math.sin(time * 1.2) * 0.12
       for (const flag of flags) flag.rotation.y = Math.sin(time * 3.2 + flag.position.x) * 0.4
       for (const drone of drones) {
         if (drone.hp <= 0) continue

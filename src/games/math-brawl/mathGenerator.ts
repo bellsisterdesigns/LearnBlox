@@ -370,6 +370,55 @@ function tierProblem(tier: number, topic: TopicFilter, snappy = false): MathProb
   return stretchProblem(topic, snappy)
 }
 
+export function reshuffleProblem(problem: MathProblem): MathProblem {
+  const unique = Array.from(new Set(problem.choices))
+  const choices =
+    problem.kind === 'fraction'
+      ? fractionChoices(problem.answer, unique)
+      : integerChoices(Number(problem.answer), unique.map(Number))
+  return { ...problem, choices, tip: problem.tip ?? mathTipSafe(problem) }
+}
+
+export function generateBattleSet(
+  grade: GradeMode,
+  topic: TopicFilter,
+  count = 5,
+  carryOver: MathProblem[] = [],
+  tier = 1,
+  snappy = false,
+): MathProblem[] {
+  const size = count === 4 ? 4 : 5
+  const set: MathProblem[] = []
+  const seen = new Set<string>()
+  for (const fact of carryOver) {
+    if (set.length >= size) break
+    if (!fact?.prompt || seen.has(fact.prompt)) continue
+    set.push(reshuffleProblem(fact))
+    seen.add(fact.prompt)
+  }
+  let guard = 0
+  while (set.length < size && guard < 48) {
+    const next = generateProblem(grade, topic, undefined, tier, snappy)
+    guard += 1
+    if (seen.has(next.prompt)) continue
+    set.push(next)
+    seen.add(next.prompt)
+  }
+  while (set.length < size) {
+    set.push(generateProblem(grade, topic, set[set.length - 1]?.prompt, tier, snappy))
+  }
+  return shuffle(set)
+}
+
+export function drawBattleProblem(set: MathProblem[], index: number): { problem: MathProblem; index: number } {
+  if (!set.length) {
+    const fallback = generateProblem('mix', 'all')
+    return { problem: fallback, index: 1 }
+  }
+  const slot = ((index % set.length) + set.length) % set.length
+  return { problem: reshuffleProblem(set[slot]), index: slot + 1 }
+}
+
 export function generateProblem(grade: GradeMode, topic: TopicFilter, avoidPrompt?: string, tier = 1, snappy = false): MathProblem {
   const resolvedTier = grade === '3' ? Math.min(tier, 3) : tier
   let problem = tierProblem(resolvedTier, topic, snappy)

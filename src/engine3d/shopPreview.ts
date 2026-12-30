@@ -43,6 +43,7 @@ export function renderShopThumb(options: {
   key: string
   avatar: AvatarLoadout
   petStage?: number
+  petCosmetic?: string
   emoteId?: string
   accent?: string
   showPetOnly?: boolean
@@ -58,7 +59,7 @@ export function renderShopThumb(options: {
   scene.add(sun)
 
   if (options.showPetOnly) {
-    const pet = createPet(options.petStage ?? 1)
+    const pet = createPet(options.petStage ?? 1, options.petCosmetic)
     pet.position.set(0, 0.1, 0)
     scene.add(pet)
     camera.position.set(1.9, 1.35, 2.55)
@@ -79,7 +80,7 @@ export function renderShopThumb(options: {
       swingLimbs(avatar, 0.4, false)
     }
     if (options.petStage && !options.emoteId) {
-      const pet = createPet(options.petStage)
+      const pet = createPet(options.petStage, options.avatar.pet)
       pet.position.set(0.85, 0.05, 0.35)
       scene.add(pet)
     }

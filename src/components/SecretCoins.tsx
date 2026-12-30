@@ -66,7 +66,7 @@ export function SecretCoins({
           </button>
         ),
       )}
-      {burst ? <div className="secret-burst">+15 Secret Coin!</div> : null}
+      {burst ? <div className="secret-burst">+2 Secret Coin!</div> : null}
     </div>
   )
 }

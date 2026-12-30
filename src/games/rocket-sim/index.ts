@@ -7,7 +7,7 @@ export const rocketSim: GameDefinition = {
   subject: 'Science',
   gradeLevel: '3rd & 4th Grade',
   tagline: 'Upgrade a blocky rocket, mine planet crystals, and explore all 8 planets.',
-  status: 'coming-soon',
+  status: 'playable',
   accentColor: '#5c6bc0',
   component: RocketSim,
 }

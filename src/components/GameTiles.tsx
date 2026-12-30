@@ -11,10 +11,10 @@ export function GameThumb({
   avatar?: AvatarLoadout
   petStage?: number
 }) {
-  const loadout = avatar ?? { hat: 'cap', gloves: 'classic', outfit: 'classic-blue', effect: 'classic-pow' }
+  const loadout = avatar ?? { hat: 'cap', gloves: 'classic', outfit: 'classic-blue', effect: 'classic-pow', pet: 'companion' }
   const [src, setSrc] = useState<string | null>(null)
 
-  const comingSoon = id !== 'math-brawl' && id !== 'math-rivals'
+  const comingSoon = id === 'reading-dungeon'
 
   useEffect(() => {
     if (comingSoon) return

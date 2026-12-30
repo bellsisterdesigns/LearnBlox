@@ -135,7 +135,7 @@ export const EVOLUTION_BONUS: Record<number, number> = {
 }
 
 export const SECRET_COIN_IDS = ['coin-1', 'coin-2', 'coin-3'] as const
-export const SECRET_COIN_REWARD = 15
+export const SECRET_COIN_REWARD = 2
 export const PERFECT_ROUND_REWARD = 30
 
 export function isWeekend(date = new Date()): boolean {

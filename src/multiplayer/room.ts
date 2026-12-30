@@ -66,7 +66,7 @@ class RoomSession {
     this.local = emptyPose({
       id: `local-${Math.random().toString(36).slice(2, 8)}`,
       nickname: 'BloxKid',
-      avatar: { hat: 'cap', gloves: 'classic', outfit: 'classic-blue', effect: 'classic-pow' },
+      avatar: { hat: 'cap', gloves: 'classic', outfit: 'classic-blue', effect: 'classic-pow', pet: 'companion' },
     })
   }
 

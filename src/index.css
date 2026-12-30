@@ -476,6 +476,64 @@ h3 {
   outline: 3px solid #00c853;
 }
 
+.vault-chip {
+  background: linear-gradient(90deg, #6a1b9a, #ffd54f);
+  color: #1a1020;
+  box-shadow: 0 3px 0 #4a148c;
+}
+
+.vault-chip.on {
+  background: linear-gradient(90deg, #ea80fc, #ffd54f);
+  color: #1a1020;
+}
+
+.weekly-drop-banner {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #4a148c, #ff8f00);
+  color: #fff8e1;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.owned-vault-title {
+  margin: 16px 0 8px;
+  font-size: 18px;
+}
+
+.vault-preview {
+  background: linear-gradient(135deg, #2a1840, #3e2a12);
+  border-color: #ffd54f;
+}
+
+.vault-item {
+  border-color: #7c4dff;
+  box-shadow: 0 0 0 1px rgba(255, 213, 79, 0.25);
+}
+
+.rarity-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.rarity-badge.legendary {
+  background: #ffd54f;
+  color: #3e2723;
+}
+
+.rarity-badge.mythic {
+  background: #ea80fc;
+  color: #2a0840;
+}
+
 .shop-swatch {
   height: 54px;
   border-radius: 12px;

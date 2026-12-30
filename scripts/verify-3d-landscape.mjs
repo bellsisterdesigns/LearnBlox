@@ -98,9 +98,10 @@ async function main() {
   if (!hubThumb?.startsWith('data:image/')) throw new Error('Discover hub missing 3D world thumbnail')
   const rivalsThumb = await page.getByTestId('thumb-math-rivals').getAttribute('src')
   if (!rivalsThumb?.startsWith('data:image/')) throw new Error('Math Rivals missing hero thumbnail')
-  for (const id of ['history-quest', 'rocket-sim', 'science-battlegrounds', 'reading-dungeon']) {
-    if (!(await page.getByTestId(`coming-soon-${id}`).count())) throw new Error(`${id} should be Coming Soon`)
+  for (const id of ['history-quest', 'rocket-sim', 'science-battlegrounds']) {
+    if (!(await page.getByTestId(`play-${id}`).count())) throw new Error(`${id} should be playable`)
   }
+  if (!(await page.getByTestId('coming-soon-reading-dungeon').count())) throw new Error('Reading Dungeon should stay Coming Soon')
   await page.screenshot({ path: '/opt/cursor/artifacts/hub_dark_roblox.png' })
   await page.setViewportSize({ width: 844, height: 390 })
   await page.getByTestId('play-math-brawl').click()
