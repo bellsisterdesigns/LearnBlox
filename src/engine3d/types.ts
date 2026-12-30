@@ -101,6 +101,8 @@ export interface MissionDef {
 export interface EngineApi {
   setCameraMode: (mode: CameraMode) => void
   setMove: (x: number, y: number) => void
+  clearInput: () => void
+  setInputLocked: (locked: boolean) => void
   look: (dx: number, dy: number) => void
   jump: () => void
   getNearbyTarget: () => WorldTarget | null

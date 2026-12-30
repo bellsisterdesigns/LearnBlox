@@ -126,6 +126,7 @@ export function createEngine(options: EngineOptions): EngineApi {
   let pitch = 0
   let moveX = 0
   let moveZ = 0
+  let inputLocked = false
   let velX = 0
   let velZ = 0
   let vy = 0
@@ -532,7 +533,7 @@ export function createEngine(options: EngineOptions): EngineApi {
     if (disposed) return
     raf = requestAnimationFrame(tick)
     const rawDt = clock.getDelta()
-    let dt = Math.min(0.05, rawDt)
+    let dt = Math.min(0.05, Number.isFinite(rawDt) ? rawDt : 0.016)
     const time = clock.elapsedTime
     if (finisherT > 0) dt *= finisherHit ? 0.22 : 0.42
     world.update(dt, time)
@@ -544,12 +545,14 @@ export function createEngine(options: EngineOptions): EngineApi {
     if (fireCool > 0) fireCool -= dt
     if (landT > 0) landT = Math.max(0, landT - dt * 4)
 
-    let inputX = moveX
-    let inputZ = moveZ
-    if (keys.has('KeyW') || keys.has('ArrowUp')) inputZ -= 1
-    if (keys.has('KeyS') || keys.has('ArrowDown')) inputZ += 1
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) inputX -= 1
-    if (keys.has('KeyD') || keys.has('ArrowRight')) inputX += 1
+    let inputX = inputLocked ? 0 : moveX
+    let inputZ = inputLocked ? 0 : moveZ
+    if (!inputLocked) {
+      if (keys.has('KeyW') || keys.has('ArrowUp')) inputZ -= 1
+      if (keys.has('KeyS') || keys.has('ArrowDown')) inputZ += 1
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) inputX -= 1
+      if (keys.has('KeyD') || keys.has('ArrowRight')) inputX += 1
+    }
     const mag = Math.hypot(inputX, inputZ)
     if (mag > 1) {
       inputX /= mag
@@ -584,15 +587,8 @@ export function createEngine(options: EngineOptions): EngineApi {
         }
         turnToward(Math.atan2(nx, nz), dt)
       } else {
-        const spd = Math.hypot(velX, velZ)
-        if (spd > 0.01) {
-          const drop = Math.min(spd, 34 * dt)
-          velX *= (spd - drop) / spd
-          velZ *= (spd - drop) / spd
-        } else {
-          velX = 0
-          velZ = 0
-        }
+        velX = 0
+        velZ = 0
       }
       const nextX = player.position.x + velX * dt
       const nextZ = player.position.z + velZ * dt
@@ -606,6 +602,14 @@ export function createEngine(options: EngineOptions): EngineApi {
       }
       player.position.x = THREE.MathUtils.clamp(player.position.x, -world.bounds, world.bounds)
       player.position.z = THREE.MathUtils.clamp(player.position.z, -world.bounds, world.bounds)
+    }
+    if (![player.position.x, player.position.y, player.position.z, velX, velZ, vy].every(Number.isFinite)) {
+      player.position.copy(world.spawn)
+      velX = 0
+      velZ = 0
+      vy = 0
+      moveX = 0
+      moveZ = 0
     }
 
     const prevFeet = player.position.y
@@ -992,6 +996,10 @@ export function createEngine(options: EngineOptions): EngineApi {
       pedestal: world.pedestal,
       maxJumpH: (JUMP_SPEED * JUMP_SPEED) / (2 * world.gravity),
       speed: planar,
+      velX,
+      velZ,
+      moveX,
+      moveZ,
       warp(x: number, y: number, z: number) {
         player.position.set(x, y, z)
         vy = 0
@@ -1131,8 +1139,30 @@ export function createEngine(options: EngineOptions): EngineApi {
       cameraMode = mode
     },
     setMove(x, y) {
-      moveX = x
-      moveZ = y
+      if (inputLocked) {
+        moveX = 0
+        moveZ = 0
+        return
+      }
+      moveX = Number.isFinite(x) ? x : 0
+      moveZ = Number.isFinite(y) ? y : 0
+    },
+    clearInput() {
+      moveX = 0
+      moveZ = 0
+      keys.clear()
+      velX = 0
+      velZ = 0
+    },
+    setInputLocked(locked) {
+      inputLocked = locked
+      if (locked) {
+        moveX = 0
+        moveZ = 0
+        keys.clear()
+        velX = 0
+        velZ = 0
+      }
     },
     look(dx, dy) {
       camYaw -= dx * 0.005

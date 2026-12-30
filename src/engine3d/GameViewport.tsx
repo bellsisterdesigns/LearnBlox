@@ -155,6 +155,49 @@ export function GameViewport(props: GameViewportProps) {
   }, [props.solve, props.missionLocked])
 
   useEffect(() => {
+    const locked = Boolean(props.solve) || Boolean(props.knockedOut) || Boolean(finisher?.active)
+    engineRef.current?.setInputLocked(locked)
+    if (locked) {
+      stickPointer.current = null
+      setStick({ x: 0, y: 0 })
+      engineRef.current?.clearInput()
+    }
+  }, [props.solve, props.knockedOut, finisher?.active])
+
+  useEffect(() => {
+    const releaseStick = (pointerId?: number) => {
+      if (pointerId != null && stickPointer.current != null && stickPointer.current !== pointerId) return
+      stickPointer.current = null
+      setStick({ x: 0, y: 0 })
+      engineRef.current?.clearInput()
+    }
+    const onPointerUp = (event: PointerEvent) => releaseStick(event.pointerId)
+    const onTouchEnd = (event: TouchEvent) => {
+      if (stickPointer.current == null) return
+      const stillHeld = Array.from(event.touches).some((touch) => touch.identifier === stickPointer.current)
+      if (!stillHeld) releaseStick()
+    }
+    const onBlur = () => releaseStick()
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') releaseStick()
+    }
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
+    window.addEventListener('touchend', onTouchEnd)
+    window.addEventListener('touchcancel', onTouchEnd)
+    window.addEventListener('blur', onBlur)
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+      window.removeEventListener('touchend', onTouchEnd)
+      window.removeEventListener('touchcancel', onTouchEnd)
+      window.removeEventListener('blur', onBlur)
+      document.removeEventListener('visibilitychange', onHide)
+    }
+  }, [])
+
+  useEffect(() => {
     engineRef.current?.setMission(props.mission ?? null)
     if (props.mission) {
       engineRef.current?.hideFighter()
@@ -377,7 +420,7 @@ export function GameViewport(props: GameViewportProps) {
       <div
         ref={stickRef}
         className="lb3d-stick"
-        hidden={Boolean(props.knockedOut)}
+        hidden={Boolean(props.knockedOut) || Boolean(props.solve) || Boolean(finisher?.active)}
         data-testid="thumbstick"
         onPointerDown={(event) => {
           if (stickPointer.current != null) return
@@ -398,13 +441,19 @@ export function GameViewport(props: GameViewportProps) {
           if (stickPointer.current !== event.pointerId) return
           stickPointer.current = null
           setStick({ x: 0, y: 0 })
-          engineRef.current?.setMove(0, 0)
+          engineRef.current?.clearInput()
         }}
         onPointerCancel={(event) => {
           if (stickPointer.current !== event.pointerId) return
           stickPointer.current = null
           setStick({ x: 0, y: 0 })
-          engineRef.current?.setMove(0, 0)
+          engineRef.current?.clearInput()
+        }}
+        onLostPointerCapture={(event) => {
+          if (stickPointer.current !== event.pointerId) return
+          stickPointer.current = null
+          setStick({ x: 0, y: 0 })
+          engineRef.current?.clearInput()
         }}
       >
         <span style={{ transform: `translate(${stick.x * 28}px, ${stick.y * 28}px)` }} />
