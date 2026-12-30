@@ -44,6 +44,7 @@ async function main() {
   await host.getByTestId('close-play-together').click({ force: true })
   await guest.getByTestId('close-play-together').click({ force: true })
   await host.getByTestId('play-math-brawl').click()
+  await host.getByTestId('launch-math-brawl').click()
   await host.getByTestId('start-brawl').click()
   await guest.getByTestId('join-host-world').waitFor({ timeout: 10000 })
   await guest.getByTestId('join-host-world').click()

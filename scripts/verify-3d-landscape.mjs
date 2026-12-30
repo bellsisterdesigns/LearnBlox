@@ -72,9 +72,12 @@ async function main() {
   await page.screenshot({ path: '/tmp/lb-hub-port.png' })
   await page.setViewportSize({ width: 844, height: 390 })
 
+  await page.screenshot({ path: '/opt/cursor/artifacts/hub_dark_roblox.png' })
   await page.getByTestId('play-math-brawl').click()
+  await page.getByTestId('launch-math-brawl').click()
   await page.getByTestId('start-brawl').click()
   await canvasOk(page, 'math')
+  await page.screenshot({ path: '/opt/cursor/artifacts/world1_math_brawl.png' })
   await page.getByTestId('thumbstick').waitFor()
   await page.getByTestId('emote-btn').click()
   await page.getByTestId('emote-wave').click()
@@ -86,16 +89,60 @@ async function main() {
   if (await page.getByTestId('respawn-btn').count()) {
     throw new Error('Respawn should stay hidden while the player is alive')
   }
-  await page.getByTestId('jump-btn').click()
+  const stickBox = await page.getByTestId('thumbstick').boundingBox()
+  const jumpBox = await page.getByTestId('jump-btn').boundingBox()
+  if (!stickBox || !jumpBox) throw new Error('Missing stick or jump for multi-touch')
+  await page.evaluate(({ stickBox, jumpBox }) => {
+    const stick = document.querySelector('[data-testid="thumbstick"]')
+    const jump = document.querySelector('[data-testid="jump-btn"]')
+    stick.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 11, clientX: stickBox.x + stickBox.width / 2, clientY: stickBox.y + 12, bubbles: true }))
+    jump.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 22, clientX: jumpBox.x + 10, clientY: jumpBox.y + 10, bubbles: true }))
+  }, { stickBox, jumpBox })
+  await page.waitForTimeout(180)
+  const air = await page.evaluate(() => window.__lb3d)
+  if (!air?.jumping) throw new Error(`Jump did not fire while stick was held: ${JSON.stringify(air)}`)
+  await page.evaluate(() => {
+    document.querySelector('[data-testid="thumbstick"]').dispatchEvent(new PointerEvent('pointerup', { pointerId: 11, bubbles: true }))
+  })
+  await page.waitForTimeout(500)
   await page.keyboard.down('KeyW')
   await page.waitForTimeout(700)
   await page.keyboard.up('KeyW')
+
+  const pedestal = await page.evaluate(() => window.__lb3d?.pedestal)
+  await page.evaluate(() => {
+    const pad = window.__lb3d.pedestal
+    window.__lb3d.warp(pad.x, 0, pad.z + 2.3)
+  })
+  await page.keyboard.down('KeyW')
+  await page.getByTestId('jump-btn').dispatchEvent('pointerdown')
+  await page.waitForTimeout(420)
+  await page.keyboard.up('KeyW')
+  await page.waitForTimeout(280)
+  const landed = await page.evaluate(() => window.__lb3d)
+  if (!landed || landed.y < (pedestal?.top ?? 1.2) - 0.1) {
+    throw new Error(`Did not land on pedestal: ${JSON.stringify({ landed, pedestal })}`)
+  }
+  await page.getByTestId('action-btn').dispatchEvent('pointerdown')
+  await page.getByTestId('quick-solve').waitFor()
+  await page.screenshot({ path: '/opt/cursor/artifacts/world1_math_brawl.png' })
+  const prompt = (await page.getByTestId('quick-prompt').innerText()).trim()
+  const buttons = page.getByTestId('quick-choice')
+  const count = await buttons.count()
+  for (let i = 0; i < count; i++) {
+    const text = (await buttons.nth(i).innerText()).trim()
+    if (isLikelyCorrect(prompt, text)) {
+      await buttons.nth(i).click()
+      break
+    }
+  }
+  await page.getByTestId('action-btn').waitFor()
   const before = Number((await page.getByTestId('world-coins').innerText()).replace(/\D/g, ''))
   await solveQuick(page)
   await page.getByTestId('action-btn').waitFor()
   const after = Number((await page.getByTestId('world-coins').innerText()).replace(/\D/g, ''))
   if (after <= before) throw new Error('Math coins did not increase after a correct punch')
-  await page.screenshot({ path: '/tmp/lb-math-3d.png' })
+  await page.screenshot({ path: '/opt/cursor/artifacts/world1_math_brawl.png' })
 
   for (let miss = 0; miss < 8; miss++) {
     if (await page.getByTestId('ko-overlay').count()) break
@@ -120,10 +167,10 @@ async function main() {
     await page.waitForTimeout(1300)
   }
   await page.getByTestId('ko-overlay').waitFor({ timeout: 8000 })
-  const coinsAtKo = Number((await page.getByTestId('world-coins').innerText()).replace(/\D/g, ''))
   await page.keyboard.down('KeyW')
   await page.waitForTimeout(400)
   await page.keyboard.up('KeyW')
+  const coinsAtKo = Number((await page.getByTestId('world-coins').innerText()).replace(/\D/g, ''))
   await page.getByTestId('respawn-btn').click()
   await page.waitForTimeout(250)
   const spawned = await page.evaluate(() => window.__lb3d)
@@ -139,35 +186,42 @@ async function main() {
   await page.getByTestId('world-hub').click()
 
   await page.getByTestId('play-history-quest').click()
+  await page.getByTestId('launch-history-quest').click()
   await canvasOk(page, 'history')
-  await page.getByTestId('action-btn').click()
+  await page.getByTestId('learn-card').waitFor({ timeout: 8000 })
+  await page.getByTestId('action-btn').dispatchEvent('pointerdown')
   await page.getByTestId('quick-solve').waitFor()
-  await page.screenshot({ path: '/tmp/lb-history-3d.png' })
+  await page.screenshot({ path: '/opt/cursor/artifacts/world2_history.png' })
   await page.getByTestId('world-hub').click()
 
   await page.getByTestId('play-rocket-sim').click()
+  await page.getByTestId('launch-rocket-sim').click()
   await canvasOk(page, 'rocket')
-  await page.getByTestId('action-btn').click()
+  await page.getByTestId('learn-card').waitFor({ timeout: 8000 })
+  await page.getByTestId('action-btn').dispatchEvent('pointerdown')
   await page.getByTestId('quick-solve').waitFor()
-  await page.screenshot({ path: '/tmp/lb-rocket-3d.png' })
+  await page.screenshot({ path: '/opt/cursor/artifacts/world3_rocket.png' })
   await page.getByTestId('world-hub').click()
 
   await page.getByTestId('play-math-rivals').click()
+  await page.getByTestId('launch-math-rivals').click()
   await page.getByTestId('start-duel').click()
   await canvasOk(page, 'rivals')
-  await page.getByTestId('action-btn').click()
+  await page.getByTestId('action-btn').dispatchEvent('pointerdown')
   await page.getByTestId('quick-solve').waitFor()
   await solveQuick(page)
-  await page.screenshot({ path: '/tmp/lb-rivals-3d.png' })
+  await page.screenshot({ path: '/opt/cursor/artifacts/world4_rivals.png' })
   await page.getByTestId('world-hub').click()
 
   await page.getByTestId('play-science-battlegrounds').click()
+  await page.getByTestId('launch-science-battlegrounds').click()
   await page.getByTestId('fighter-volt').click()
   await page.getByTestId('start-science-fight').click()
   await canvasOk(page, 'science')
-  await page.getByTestId('action-btn').click()
+  await page.getByTestId('learn-card').waitFor({ timeout: 8000 })
+  await page.getByTestId('action-btn').dispatchEvent('pointerdown')
   await page.getByTestId('quick-solve').waitFor()
-  await page.screenshot({ path: '/tmp/lb-science-3d.png' })
+  await page.screenshot({ path: '/opt/cursor/artifacts/world5_science.png' })
 
   if (consoleErrors.length) throw new Error(`Console errors:\n${consoleErrors.join('\n')}`)
   if (failed.length) throw new Error(`Failed requests:\n${failed.join('\n')}`)

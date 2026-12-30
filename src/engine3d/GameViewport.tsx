@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { startWorldMusic, stopWorldMusic } from '../audio'
 import { useMultiplayer } from '../multiplayer/MultiplayerContext'
 import { useAppState } from '../state/AppState'
 import type { AvatarLoadout } from '../types'
 import { createEngine } from './Engine'
 import { EMOTES, emoteById, type EmoteId } from './emotes'
-import type { CameraMode, EngineApi, HitFx, WorldId } from './types'
+import type { CameraMode, CombatHud, EngineApi, HitFx, WorldId } from './types'
 import './engine3d.css'
 
 export interface SolveChoice {
@@ -39,6 +40,10 @@ export interface GameViewportProps {
   engineRef?: React.MutableRefObject<EngineApi | null>
   knockedOut?: boolean
   onRespawn?: () => void
+  combat?: CombatHud | null
+  intelHint?: string | null
+  learnFact?: string | null
+  onLearn?: (id: string) => void
 }
 
 export function GameViewport(props: GameViewportProps) {
@@ -46,6 +51,7 @@ export function GameViewport(props: GameViewportProps) {
   const engineRef = useRef<EngineApi | null>(null)
   const lookRef = useRef<{ id: number; x: number; y: number } | null>(null)
   const stickRef = useRef<HTMLDivElement>(null)
+  const stickPointer = useRef<number | null>(null)
   const { nickname, unlocked, playSfx } = useAppState()
   const mp = useMultiplayer()
   const [cameraMode, setCameraMode] = useState<CameraMode>('first')
@@ -54,6 +60,8 @@ export function GameViewport(props: GameViewportProps) {
   const [emoteOpen, setEmoteOpen] = useState(false)
   const [emoteCaption, setEmoteCaption] = useState<string | null>(null)
   const [respawnFlash, setRespawnFlash] = useState(false)
+  const [learnCard, setLearnCard] = useState<string | null>(null)
+  const [intelOpen, setIntelOpen] = useState(false)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -69,7 +77,17 @@ export function GameViewport(props: GameViewportProps) {
       planetId: props.planetId,
       rocketPower: props.rocketPower,
       onCoin: props.onCollectCoin,
+      onJump: () => playSfx('jump'),
+      onLand: () => playSfx('land'),
+      onSpawn: (boss) => playSfx(boss ? 'boss' : 'spawn'),
+      onLearn: (id) => {
+        playSfx('powerup')
+        props.onLearn?.(id)
+        setLearnCard(id)
+        window.setTimeout(() => setLearnCard(null), 2600)
+      },
     })
+    startWorldMusic(props.worldId, props.soundEnabled)
     engineRef.current = engine
     if (props.engineRef) props.engineRef.current = engine
     mp.setLocalWorld(props.worldId)
@@ -85,6 +103,7 @@ export function GameViewport(props: GameViewportProps) {
       engineRef.current = null
       if (props.engineRef) props.engineRef.current = null
       mp.setLocalWorld('hub')
+      stopWorldMusic()
     }
     // Recreate when the world identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,6 +112,28 @@ export function GameViewport(props: GameViewportProps) {
   useEffect(() => {
     engineRef.current?.setPetSleeping(props.petSleeping)
   }, [props.petSleeping])
+
+  useEffect(() => {
+    engineRef.current?.setCombatPaused(Boolean(props.solve))
+  }, [props.solve])
+
+  useEffect(() => {
+    if (props.combat) engineRef.current?.setCombatHud(props.combat)
+  }, [props.combat])
+
+  const waveRef = useRef(props.combat?.wave)
+  useEffect(() => {
+    if (!props.combat?.wave) return
+    if (waveRef.current != null && props.combat.wave !== waveRef.current) {
+      engineRef.current?.spawnChallenger(props.combat)
+    }
+    waveRef.current = props.combat.wave
+  }, [props.combat])
+
+  useEffect(() => {
+    if (props.soundEnabled) startWorldMusic(props.worldId, true)
+    else stopWorldMusic()
+  }, [props.soundEnabled, props.worldId])
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -234,16 +275,24 @@ export function GameViewport(props: GameViewportProps) {
         className="lb3d-look"
         data-testid="look-zone"
         onPointerDown={(event) => {
+          if (lookRef.current) return
           lookRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
-          event.currentTarget.setPointerCapture(event.pointerId)
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId)
+          } catch {
+            // Synthetic test pointers may not be active capture targets.
+          }
         }}
         onPointerMove={(event) => {
           if (!lookRef.current || lookRef.current.id !== event.pointerId) return
           engineRef.current?.look(event.clientX - lookRef.current.x, event.clientY - lookRef.current.y)
           lookRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
         }}
-        onPointerUp={() => {
-          lookRef.current = null
+        onPointerUp={(event) => {
+          if (lookRef.current?.id === event.pointerId) lookRef.current = null
+        }}
+        onPointerCancel={(event) => {
+          if (lookRef.current?.id === event.pointerId) lookRef.current = null
         }}
       />
 
@@ -253,13 +302,29 @@ export function GameViewport(props: GameViewportProps) {
         hidden={Boolean(props.knockedOut)}
         data-testid="thumbstick"
         onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId)
+          if (stickPointer.current != null) return
+          stickPointer.current = event.pointerId
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId)
+          } catch {
+            // Synthetic test pointers may not be active capture targets.
+          }
+          event.stopPropagation()
           setStickFromEvent(event)
         }}
         onPointerMove={(event) => {
-          if (event.buttons || event.pressure) setStickFromEvent(event)
+          if (stickPointer.current !== event.pointerId) return
+          setStickFromEvent(event)
         }}
-        onPointerUp={() => {
+        onPointerUp={(event) => {
+          if (stickPointer.current !== event.pointerId) return
+          stickPointer.current = null
+          setStick({ x: 0, y: 0 })
+          engineRef.current?.setMove(0, 0)
+        }}
+        onPointerCancel={(event) => {
+          if (stickPointer.current !== event.pointerId) return
+          stickPointer.current = null
           setStick({ x: 0, y: 0 })
           engineRef.current?.setMove(0, 0)
         }}
@@ -291,19 +356,34 @@ export function GameViewport(props: GameViewportProps) {
               className="lb3d-jump"
               type="button"
               data-testid={`extra-${action.id}`}
-              onClick={() => props.onAction(engineRef.current?.getNearbyTarget()?.id ?? null, action.id)}
+              onPointerDown={(event) => {
+                event.stopPropagation()
+                props.onAction(engineRef.current?.getNearbyTarget()?.id ?? null, action.id)
+              }}
             >
               {action.label}
             </button>
           ))}
-          <button className="lb3d-jump" type="button" data-testid="jump-btn" onClick={() => engineRef.current?.jump()}>
+          <button
+            className="lb3d-jump"
+            type="button"
+            data-testid="jump-btn"
+            onPointerDown={(event) => {
+              event.stopPropagation()
+              event.preventDefault()
+              engineRef.current?.jump()
+            }}
+          >
             JUMP
           </button>
           <button
             className="lb3d-attack"
             type="button"
             data-testid="action-btn"
-            onClick={() => props.onAction(engineRef.current?.getNearbyTarget()?.id ?? null)}
+            onPointerDown={(event) => {
+              event.stopPropagation()
+              props.onAction(engineRef.current?.getNearbyTarget()?.id ?? null)
+            }}
           >
             {props.actionLabel}
           </button>
@@ -331,9 +411,25 @@ export function GameViewport(props: GameViewportProps) {
         </div>
       ) : null}
 
+      {learnCard ? (
+        <div className="lb3d-learn" data-testid="learn-card">
+          {props.learnFact ?? 'Intel absorbed! Use it in the next challenge.'}
+        </div>
+      ) : null}
+
       {props.solve ? (
         <div className="lb3d-solve" data-testid="quick-solve">
           <p data-testid="quick-prompt">{props.solve.prompt}</p>
+          {props.intelHint ? (
+            <button className="lb3d-intel" type="button" data-testid="check-intel" onClick={() => setIntelOpen((open) => !open)}>
+              Check Intel
+            </button>
+          ) : null}
+          {intelOpen && props.intelHint ? (
+            <small className="lb3d-tip" data-testid="intel-hint">
+              {props.intelHint}
+            </small>
+          ) : null}
           {props.solve.tip ? (
             <small className="lb3d-tip" data-testid="learn-tip">
               {props.solve.tip}

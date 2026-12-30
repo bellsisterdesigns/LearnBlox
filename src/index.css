@@ -9,9 +9,9 @@
   --card: #ffffff;
   --shadow: 0 10px 0 rgba(13, 43, 74, 0.18);
   --radius: 18px;
-  font-family: Nunito, 'Trebuchet MS', sans-serif;
-  color: var(--ink);
-  background: #81d4fa;
+  font-family: Inter, system-ui, sans-serif;
+  color: #f4f6fb;
+  background: #111216;
 }
 
 * {
@@ -27,9 +27,7 @@ body,
 
 body {
   min-height: 100dvh;
-  background:
-    radial-gradient(circle at 20% 10%, rgba(255, 255, 255, 0.45), transparent 28%),
-    linear-gradient(#4fc3f7, #81d4fa 40%, #b3e5fc);
+  background: #111216;
 }
 
 button,
@@ -51,8 +49,8 @@ input {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(#e1f5fe, #f4fbff 28%, #e8f5e9);
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.35);
+  background: #111216;
+  box-shadow: none;
   position: relative;
 }
 
@@ -70,9 +68,9 @@ input {
   gap: 8px;
   align-items: center;
   padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
-  background: linear-gradient(#29b6f6, #039be5);
+  background: #191b1f;
   color: white;
-  border-bottom: 5px solid #0277bd;
+  border-bottom: 1px solid #323642;
 }
 
 .logo-lockup {
@@ -340,7 +338,7 @@ h3 {
   position: sticky;
   bottom: 0;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
   padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
   background: #ffffff;
@@ -1617,7 +1615,146 @@ h3 {
   clip: rect(0 0 0 0);
 }
 
+.discover-title {
+  margin: 8px 0 12px;
+  font-size: 28px;
+  color: #fff;
+}
+
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.game-tile {
+  border: 1px solid #323642;
+  background: #23262e;
+  border-radius: 12px;
+  padding: 0 0 10px;
+  color: #fff;
+  text-align: left;
+  overflow: hidden;
+}
+
+.game-thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #191b1f;
+}
+
+.game-tile strong {
+  display: block;
+  padding: 8px 10px 2px;
+  font-size: 14px;
+}
+
+.game-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 10px;
+  color: #b0b6c3;
+  font-size: 12px;
+}
+
+.live-dot::before,
+.soon-dot::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: #00e676;
+}
+
+.soon-dot::before {
+  background: #90a4ae;
+}
+
+.game-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.62);
+  display: grid;
+  place-items: end center;
+}
+
+.game-sheet {
+  width: min(520px, 100%);
+  max-height: 92dvh;
+  overflow: auto;
+  background: #23262e;
+  border: 1px solid #323642;
+  border-radius: 16px 16px 0 0;
+  padding: 12px;
+  color: #fff;
+  display: grid;
+  gap: 8px;
+}
+
+.game-sheet .game-thumb {
+  max-height: 120px;
+  object-fit: cover;
+}
+
+.hub,
+.shop,
+.stats,
+.reward-card,
+.featured-card,
+.playable-card,
+.soon-card,
+.picker-card,
+.overlay-card {
+  color: #f4f6fb;
+}
+
+.reward-card,
+.shop-item,
+.stat-card,
+.quest-row,
+.pet-home,
+.overlay-card,
+.picker-card {
+  background: #23262e !important;
+  border: 1px solid #323642;
+  color: #f4f6fb;
+}
+
+.bottom-nav {
+  background: #191b1f;
+  border-top: 1px solid #323642;
+}
+
+.bottom-nav button {
+  background: #23262e;
+  color: #d7dbe6;
+  box-shadow: none;
+}
+
+.bottom-nav button.active {
+  background: #00c853;
+  color: #06210f;
+  box-shadow: none;
+}
+
+.player-chip,
+.together-btn,
+.coin-pill,
+.icon-btn {
+  background: #23262e;
+  color: #fff;
+}
+
 @media (min-width: 720px) {
+  .game-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
   body {
     padding: 16px 0;
   }
@@ -1626,5 +1763,12 @@ h3 {
     min-height: calc(100dvh - 32px);
     border-radius: 24px;
     overflow: hidden;
+    background: #111216;
+  }
+}
+
+@media (min-width: 980px) {
+  .game-grid {
+    grid-template-columns: repeat(4, 1fr);
   }
 }

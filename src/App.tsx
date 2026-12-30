@@ -77,6 +77,7 @@ export default function App() {
       ) : (
         <>
           {tab === 'games' ? <Hub onPlay={setActiveGameId} onOpenPet={() => setTab('shop')} /> : null}
+          {tab === 'quests' ? <Hub mode="quests" onPlay={setActiveGameId} onOpenPet={() => setTab('shop')} /> : null}
           {tab === 'shop' ? <Shop /> : null}
           {tab === 'stats' ? <Stats /> : null}
           <BottomNav

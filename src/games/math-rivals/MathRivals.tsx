@@ -229,6 +229,7 @@ function DuelMode({ ctx, bot, onBack }: { ctx: GamePlayContext; bot: string; onB
         collectedCoins={ctx.secrets.rivals}
         hudLeft={`${bot} · You ${playerShield} · T${adaptive.tier}`}
         actionLabel="FIRE"
+        combat={{ name: bot, hp: rivalShield, maxHp: 5 }}
         knockedOut={playerShield <= 0}
         onRespawn={() => {
           setPlayerShield(5)

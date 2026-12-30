@@ -8,6 +8,7 @@ import { SecretCoins } from '../../components/SecretCoins'
 import { BlockyRocket, LaunchpadBackdrop, StarMap } from '../../components/WorldScenes'
 import { PERFECT_ROUND_REWARD } from '../../progress'
 import type { GamePlayContext } from '../types'
+import { ROCKET_INTEL, type IntelCard } from '../../learn/intel'
 import { PLANETS, SPACE_QUESTIONS, type SpaceQuestion } from './data'
 import { makeMineProblem, type MineProblem } from './mining'
 
@@ -31,7 +32,10 @@ export function RocketSim({ ctx }: { ctx: GamePlayContext }) {
   const [solveOpen, setSolveOpen] = useState(false)
   const [tip, setTip] = useState<string | null>(null)
   const [solveKind, setSolveKind] = useState<'science' | 'mine'>('science')
+  const [learned, setLearned] = useState<string[]>([])
+  const [learnFact, setLearnFact] = useState<string | null>(null)
   const engineRef = useRef<EngineApi | null>(null)
+  const known = ROCKET_INTEL.filter((card) => learned.includes(card.id))
 
   const planet = currentWorld(ctx.rocket.currentPlanet, ctx.rocket.visitedPlanets.length, ctx.rocket.sector)
   const nextPlanet = nextWorld(ctx.rocket.visitedPlanets.length, ctx.rocket.sector)
@@ -138,7 +142,17 @@ export function RocketSim({ ctx }: { ctx: GamePlayContext }) {
         soundEnabled={ctx.soundEnabled}
         collectedCoins={ctx.secrets.rocket}
         hudLeft={`${planet?.name ?? 'Launchpad'} · Fuel ${ctx.rocket.fuelGauge}% · T${adaptive.tier}`}
-        actionLabel={planet ? 'MINE' : 'STUDY'}
+        actionLabel={planet ? 'MINE' : 'SCAN'}
+        learnFact={learnFact}
+        intelHint={solveKind === 'mine' ? mineProblem.prompt : known[0]?.fact ?? question.fact}
+        onLearn={(id) => {
+          const card = ROCKET_INTEL[Number(id.replace('learn-', ''))] as IntelCard | undefined
+          if (!card) return
+          setLearned((prev) => (prev.includes(card.id) ? prev : [...prev, card.id]))
+          setLearnFact(`${card.title}: ${card.fact}`)
+          setQuestion({ prompt: card.prompt, answer: card.answer, choices: card.choices, fact: card.fact })
+          ctx.updateRocket((prev) => ({ ...prev, fuelGauge: Math.min(100, prev.fuelGauge + 8) }))
+        }}
         extraActions={[{ id: 'launch', label: 'LAUNCH' }]}
         planetId={ctx.rocket.currentPlanet}
         rocketPower={power}
@@ -161,6 +175,13 @@ export function RocketSim({ ctx }: { ctx: GamePlayContext }) {
           }
           setSolveKind(planet ? 'mine' : 'science')
           if (planet) setMineProblem(makeMineProblem(adaptive.tier))
+          else if (!known.length) {
+            setLearnFact('Scan a glowing Info Beacon first to learn planet intel!')
+            return
+          } else {
+            const card = known[known.length - 1]
+            setQuestion({ prompt: card.prompt, answer: card.answer, choices: card.choices, fact: card.fact })
+          }
           setSolveOpen(true)
         }}
         onSolve={(choice) => (solveKind === 'mine' ? mineAnswer(choice) : answerScience(choice))}

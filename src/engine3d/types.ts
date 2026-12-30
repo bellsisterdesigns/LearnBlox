@@ -47,6 +47,14 @@ export interface WorldTarget {
   radius: number
 }
 
+export interface CombatHud {
+  name: string
+  hp: number
+  maxHp: number
+  boss?: boolean
+  wave?: number
+}
+
 export interface EngineOptions {
   canvas: HTMLCanvasElement
   worldId: WorldId
@@ -58,6 +66,10 @@ export interface EngineOptions {
   planetId?: string
   rocketPower?: number
   onCoin: (id: string) => void
+  onJump?: () => void
+  onLand?: () => void
+  onSpawn?: (boss: boolean) => void
+  onLearn?: (id: string) => void
 }
 
 export interface EngineApi {
@@ -72,6 +84,9 @@ export interface EngineApi {
   getLocalPose: () => LocalPose
   setRemotes: (remotes: RemoteAvatarState[]) => void
   setPetSleeping: (sleeping: boolean) => void
+  setCombatPaused: (paused: boolean) => void
+  setCombatHud: (hud: CombatHud | null) => void
+  spawnChallenger: (hud: CombatHud) => void
   resize: () => void
   dispose: () => void
 }

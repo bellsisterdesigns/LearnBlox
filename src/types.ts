@@ -13,6 +13,15 @@ export type SfxName =
   | 'evolve'
   | 'emote'
   | 'respawn'
+  | 'jump'
+  | 'land'
+  | 'laser'
+  | 'mine'
+  | 'portal'
+  | 'blast'
+  | 'hit'
+  | 'spawn'
+  | 'boss'
 
 export type ShopCategory = 'hats' | 'gloves' | 'outfits' | 'effects' | 'emotes'
 

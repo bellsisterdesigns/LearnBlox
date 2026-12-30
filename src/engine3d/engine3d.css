@@ -99,6 +99,7 @@
   width: 52%;
   height: 100%;
   z-index: 1;
+  touch-action: none;
 }
 
 .lb3d-stick {
@@ -110,7 +111,8 @@
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.16);
   border: 3px solid rgba(255, 255, 255, 0.35);
-  z-index: 3;
+  z-index: 4;
+  touch-action: none;
 }
 
 .lb3d-stick span {
@@ -130,13 +132,22 @@
   display: flex;
   gap: 10px;
   align-items: flex-end;
-  z-index: 3;
+  z-index: 5;
+  touch-action: none;
 }
 
 .lb3d-jump {
   width: 64px;
   height: 64px;
   font-size: 12px;
+  touch-action: none;
+}
+
+.lb3d-attack,
+.lb3d-emote-icon,
+.lb3d-icon,
+.lb3d-pill {
+  touch-action: none;
 }
 
 .lb3d-attack {
@@ -198,6 +209,34 @@
   min-height: 48px;
   font-size: 16px;
   padding: 6px;
+}
+
+.lb3d-learn,
+.lb3d-intel {
+  border: 0;
+  border-radius: 14px;
+  font-weight: 800;
+}
+
+.lb3d-learn {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translateX(-50%);
+  z-index: 6;
+  background: rgba(118, 255, 3, 0.94);
+  color: #12300a;
+  padding: 10px 14px;
+  max-width: min(520px, 86vw);
+  text-align: center;
+}
+
+.lb3d-intel {
+  display: block;
+  margin: 0 auto 6px;
+  padding: 6px 10px;
+  background: #23262e;
+  color: #fff;
 }
 
 .lb3d-ko {

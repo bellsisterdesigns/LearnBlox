@@ -272,6 +272,7 @@ export function MathBrawl({ ctx }: { ctx: GamePlayContext }) {
           collectedCoins={ctx.secrets.math}
           hudLeft={`Wave ${wave} · ♥ ${hearts} · T${adaptive.tier}`}
           actionLabel="PUNCH"
+          combat={{ name: enemy.name, hp: enemyHp, maxHp: enemy.maxHp, boss: wave % 5 === 0, wave }}
           knockedOut={phase === 'ko' || hearts <= 0}
           onRespawn={() => {
             setHearts(5)

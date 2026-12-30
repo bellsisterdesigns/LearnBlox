@@ -11,6 +11,7 @@
     "lint": "tsc -b --pretty false"
   },
   "dependencies": {
+    "@fontsource/inter": "^6.0.2",
     "@fontsource/lilita-one": "^6.0.0",
     "@fontsource/nunito": "^6.0.2",
     "peerjs": "^1.5.5",

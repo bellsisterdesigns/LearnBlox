@@ -8,6 +8,7 @@ import type { EngineApi } from '../../engine3d/types'
 import { createAdaptive, pickByTier, recordAdaptive, type AdaptiveState } from '../../learn/adaptive'
 import { PERFECT_ROUND_REWARD } from '../../progress'
 import type { GamePlayContext } from '../types'
+import { HISTORY_INTEL, type IntelCard } from '../../learn/intel'
 import { DETECTIVE_CASES, ERAS, type HistoryQuestion } from './data'
 
 type Mode = 'eras' | 'detective'
@@ -28,7 +29,11 @@ export function HistoryQuest({ ctx }: { ctx: GamePlayContext }) {
   const [adaptive, setAdaptive] = useState<AdaptiveState>(() => createAdaptive())
   const [solveOpen, setSolveOpen] = useState(false)
   const [tip, setTip] = useState<string | null>(null)
+  const [learned, setLearned] = useState<string[]>([])
+  const [learnFact, setLearnFact] = useState<string | null>(null)
   const engineRef = useRef<EngineApi | null>(null)
+  const intel = HISTORY_INTEL[era.id] ?? HISTORY_INTEL.egypt
+  const known = intel.filter((card) => learned.includes(card.id))
 
   const unlocked = ctx.history.unlockedEras
 
@@ -153,7 +158,16 @@ export function HistoryQuest({ ctx }: { ctx: GamePlayContext }) {
         soundEnabled={ctx.soundEnabled}
         collectedCoins={ctx.secrets.history}
         hudLeft={`${era.name} · Loop ${ctx.history.prestige} · T${adaptive.tier}`}
-        actionLabel="INSPECT"
+        actionLabel="TALK"
+        learnFact={learnFact}
+        intelHint={known[0]?.fact ?? question.fact}
+        onLearn={(id) => {
+          const card = intel[Number(id.replace('learn-', ''))] as IntelCard | undefined
+          if (!card) return
+          setLearned((prev) => (prev.includes(card.id) ? prev : [...prev, card.id]))
+          setLearnFact(`${card.title}: ${card.fact}`)
+          setQuestion({ prompt: card.prompt, answer: card.answer, choices: card.choices, fact: card.fact })
+        }}
         extraActions={[{ id: 'detective', label: mode === 'detective' ? 'ERAS' : 'CASE' }]}
         eraId={era.id}
         solve={solveOpen ? { prompt: mode === 'detective' && caseSave.clues >= 3 ? 'Final deduction?' : activePrompt.prompt, choices: activeChoices, tip } : null}
@@ -164,7 +178,12 @@ export function HistoryQuest({ ctx }: { ctx: GamePlayContext }) {
         }}
         onAction={(_target, extra) => {
           if (extra === 'detective') setMode((m) => (m === 'detective' ? 'eras' : 'detective'))
-          else setSolveOpen(true)
+          else if (!known.length) setLearnFact('Talk to an Era Guide or read a Landmark Plaque first!')
+          else {
+            const card = known[Math.min(known.length - 1, charge)]
+            setQuestion({ prompt: card.prompt, answer: card.answer, choices: card.choices, fact: card.fact })
+            setSolveOpen(true)
+          }
         }}
         onSolve={(choice) => {
           if (mode === 'detective' && caseSave.clues >= 3 && !caseSave.solved) deduce(choice)
